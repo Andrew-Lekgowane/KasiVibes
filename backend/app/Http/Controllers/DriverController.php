@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+use App\Services\DriverService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class DriverController extends Controller
+{
+    public function __construct(private readonly DriverService $driverService) {}
+
+    public function availableOrders(Request $request): JsonResponse
+    {
+        $orders = $this->driverService->getAvailableOrders(
+            (int) $request->query('page', 1)
+        );
+
+        return response()->json($orders);
+    }
+
+    public function myOrders(Request $request): JsonResponse
+    {
+        $orders = $this->driverService->getDriverOrders(
+            $request->user(),
+            (int) $request->query('page', 1)
+        );
+
+        return response()->json($orders);
+    }
+
+    public function acceptOrder(Request $request, Order $order): JsonResponse
+    {
+        try {
+            $result = $this->driverService->accept($request->user(), $order);
+
+            return response()->json($result);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 409);
+        }
+    }
+
+    public function getPricing(Request $request): JsonResponse
+    {
+        return response()->json($this->driverService->getPricing($request->user()));
+    }
+
+    public function updatePricing(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'prices'   => ['required', 'array'],
+            'prices.*' => ['numeric', 'min:0', 'max:999999'],
+        ]);
+
+        return response()->json($this->driverService->updatePricing($request->user(), $validated['prices']));
+    }
+
+    public function getEarnings(Request $request): JsonResponse
+    {
+        return response()->json($this->driverService->getEarnings($request->user()));
+    }
+
+    public function updateStatus(Request $request, Order $order): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([
+                Order::STATUS_IN_PROGRESS,
+                Order::STATUS_DELIVERED,
+            ])],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $result = $this->driverService->updateStatus(
+                $request->user(),
+                $order,
+                $validated['status'],
+                $validated['note'] ?? null
+            );
+
+            return response()->json($result);
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 422);
+        }
+    }
+}

@@ -1,0 +1,198 @@
+'use client'
+
+import React, { useState } from 'react'
+import { DashboardLayout } from '@/components/layout/DashboardLayout'
+import { StatCard, EmptyState, SectionHeader } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { OrderCard } from '@/components/orders/OrderCard'
+import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
+import { useAuth } from '@/context/AuthContext'
+import { driverApi, getErrorMessage } from '@/lib/api'
+import type { OrderStatus } from '@/lib/types'
+import toast from 'react-hot-toast'
+
+type PendingAction =
+  | { type: 'accept';    orderId: number }
+  | { type: 'start';     orderId: number }
+  | { type: 'delivered'; orderId: number }
+  | null
+
+const ACTION_CONFIG: Record<
+  'accept' | 'start' | 'delivered',
+  { title: string; message: string; confirmLabel: string; variant: 'primary' | 'danger' }
+> = {
+  accept: {
+    title:        'Accept this order?',
+    message:      'You will be responsible for delivering this order. Make sure you can fulfil it before accepting.',
+    confirmLabel: 'Yes, Accept',
+    variant:      'primary',
+  },
+  start: {
+    title:        'Start delivery?',
+    message:      'This will mark the order as in progress and notify the customer that you are on your way.',
+    confirmLabel: 'Yes, Start Delivery',
+    variant:      'primary',
+  },
+  delivered: {
+    title:        'Mark as delivered?',
+    message:      'Only confirm once the customer has physically received the water. This action cannot be undone.',
+    confirmLabel: 'Yes, Delivered',
+    variant:      'primary',
+  },
+}
+
+export default function DriverDashboard(): React.JSX.Element {
+  const { user } = useAuth()
+
+  const { data: available, loading: loadingAvailable, refresh: refreshAvailable } = useAvailableOrders()
+  const { data: mine,      loading: loadingMine,      refresh: refreshMine      } = useDriverOrders()
+
+  const myOrders   = mine?.data ?? []
+  const active     = myOrders.filter((o) => ['accepted', 'in_progress'].includes(o.status))
+  const delivered  = myOrders.filter((o) => o.status === 'delivered').length
+  const totalAvail = available?.total ?? 0
+
+  const [pending,   setPending]   = useState<PendingAction>(null)
+  const [actioning, setActioning] = useState(false)
+
+  function request(action: PendingAction) {
+    setPending(action)
+  }
+
+  async function confirm(): Promise<void> {
+    if (!pending) return
+    setActioning(true)
+    try {
+      if (pending.type === 'accept') {
+        await driverApi.acceptOrder(pending.orderId)
+        toast.success('Order accepted!')
+        refreshAvailable()
+        refreshMine()
+      } else {
+        const status: OrderStatus = pending.type === 'start' ? 'in_progress' : 'delivered'
+        await driverApi.updateStatus(pending.orderId, { status })
+        toast.success(pending.type === 'start' ? 'Delivery started!' : 'Order marked as delivered!')
+        refreshMine()
+      }
+      setPending(null)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setActioning(false)
+    }
+  }
+
+  const cfg = pending ? ACTION_CONFIG[pending.type] : null
+
+  return (
+    <DashboardLayout title="Driver Dashboard">
+      <div className="space-y-6">
+        {/* Welcome */}
+        <div>
+          <h2 className="text-xl font-semibold text-gray-800">
+            Hello, {user?.name?.split(' ')[0]} 🚚
+          </h2>
+          <p className="text-sm text-gray-500 mt-0.5">
+            {totalAvail > 0
+              ? `${totalAvail} order${totalAvail > 1 ? 's' : ''} available to accept.`
+              : 'No available orders right now.'}
+          </p>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <StatCard label="Available Orders"  value={totalAvail}    color="yellow" />
+          <StatCard label="Active Deliveries" value={active.length} color="blue"   />
+          <StatCard label="Delivered"         value={delivered}     color="green"  />
+        </div>
+
+        {/* Active deliveries */}
+        {active.length > 0 && (
+          <div>
+            <SectionHeader title="Active Deliveries" />
+            <div className="space-y-3">
+              {active.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  actions={
+                    <>
+                      {order.status === 'accepted' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => request({ type: 'start', orderId: order.id })}
+                        >
+                          Start Delivery
+                        </Button>
+                      )}
+                      {order.status === 'in_progress' && (
+                        <Button
+                          size="sm"
+                          onClick={() => request({ type: 'delivered', orderId: order.id })}
+                        >
+                          Mark Delivered
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Available orders */}
+        <div>
+          <SectionHeader
+            title="Available Orders"
+            action={
+              <Button variant="ghost" size="sm" onClick={refreshAvailable}>
+                Refresh
+              </Button>
+            }
+          />
+
+          {loadingAvailable ? (
+            <PageLoader />
+          ) : (available?.data ?? []).length === 0 ? (
+            <EmptyState
+              emoji="🚰"
+              title="No orders available"
+              description="Check back soon — new orders will appear here."
+            />
+          ) : (
+            <div className="space-y-3">
+              {(available?.data ?? []).map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  actions={
+                    <Button size="sm" onClick={() => request({ type: 'accept', orderId: order.id })}>
+                      Accept Order
+                    </Button>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {cfg && (
+        <ConfirmModal
+          open={pending !== null}
+          title={cfg.title}
+          message={cfg.message}
+          confirmLabel={cfg.confirmLabel}
+          variant={cfg.variant}
+          loading={actioning}
+          onConfirm={() => void confirm()}
+          onCancel={() => setPending(null)}
+        />
+      )}
+    </DashboardLayout>
+  )
+}

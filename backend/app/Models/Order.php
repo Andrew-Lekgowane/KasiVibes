@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Order extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'customer_id',
+        'driver_id',
+        'quantity_liters',
+        'delivery_type',
+        'scheduled_at',
+        'status',
+        'address',
+        'lat',
+        'lng',
+        'notes',
+    ];
+
+    protected $casts = [
+        'lat'          => 'decimal:7',
+        'lng'          => 'decimal:7',
+        'scheduled_at' => 'datetime',
+    ];
+
+    // Status constants
+    const STATUS_PENDING     = 'pending';
+    const STATUS_ACCEPTED    = 'accepted';
+    const STATUS_IN_PROGRESS = 'in_progress';
+    const STATUS_DELIVERED   = 'delivered';
+    const STATUS_CANCELLED   = 'cancelled';
+
+    // Delivery type constants
+    const TYPE_ASAP      = 'asap';
+    const TYPE_SCHEDULED = 'scheduled';
+
+    public function customer()
+    {
+        return $this->belongsTo(User::class, 'customer_id');
+    }
+
+    public function driver()
+    {
+        return $this->belongsTo(User::class, 'driver_id');
+    }
+
+    public function statusLogs()
+    {
+        return $this->hasMany(OrderStatusLog::class)->orderBy('created_at', 'desc');
+    }
+
+    public function scopePending($query)
+    {
+        return $query->where('status', self::STATUS_PENDING);
+    }
+}

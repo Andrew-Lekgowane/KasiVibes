@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+use App\Models\PlatformSetting;
+use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
+
+class AdminService
+{
+    public function __construct(private readonly OrderService $orderService) {}
+
+    /**
+     * Platform-wide snapshot statistics for the admin dashboard.
+     *
+     * @return array{
+     *   total_orders: int,
+     *   pending_orders: int,
+     *   active_orders: int,
+     *   delivered_orders: int,
+     *   total_customers: int,
+     *   total_drivers: int,
+     *   pending_drivers: int
+     * }
+     */
+    public function getStats(): array
+    {
+        return [
+            'total_orders'     => Order::count(),
+            'pending_orders'   => Order::where('status', Order::STATUS_PENDING)->count(),
+            'active_orders'    => Order::whereIn('status', [
+                Order::STATUS_ACCEPTED,
+                Order::STATUS_IN_PROGRESS,
+            ])->count(),
+            'delivered_orders'  => Order::where('status', Order::STATUS_DELIVERED)->count(),
+            'cancelled_orders'  => Order::where('status', Order::STATUS_CANCELLED)->count(),
+            'total_customers'   => User::where('role', User::ROLE_CUSTOMER)->count(),
+            'total_drivers'     => User::where('role', User::ROLE_DRIVER)->count(),
+            'pending_drivers'   => User::where('role', User::ROLE_DRIVER)
+                ->whereHas('driverProfile', fn($q) => $q->where('is_approved', false))
+                ->count(),
+        ];
+    }
+
+    /**
+     * Paginated, filterable list of users.
+     *
+     * @param  array{ role?: string, search?: string, page?: int } $filters
+     */
+    public function listUsers(array $filters = []): LengthAwarePaginator
+    {
+        $role   = $filters['role']   ?? '';
+        $search = $filters['search'] ?? '';
+        $page   = (int) ($filters['page']   ?? 1);
+
+        return User::with('driverProfile')
+            ->when($role,   fn($q) => $q->where('role', $role))
+            ->when($search, fn($q) => $q->where(function ($q) use ($search) {
+                $q->where('name',  'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%");
+            }))
+            ->orderBy('created_at', 'desc')
+            ->paginate(20, ['*'], 'page', $page);
+    }
+
+    /**
+     * Paginated list of drivers pending approval.
+     */
+    public function listPendingDrivers(int $page = 1): LengthAwarePaginator
+    {
+        return User::with('driverProfile')
+            ->where('role', User::ROLE_DRIVER)
+            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', false))
+            ->orderBy('created_at', 'desc')
+            ->paginate(20, ['*'], 'page', $page);
+    }
+
+    /**
+     * Paginated, filterable list of orders.
+     *
+     * @param  array{ status?: string, search?: string, page?: int } $filters
+     */
+    public function listOrders(array $filters = []): LengthAwarePaginator
+    {
+        $status = $filters['status'] ?? '';
+        $search = $filters['search'] ?? '';
+        $page   = (int) ($filters['page']   ?? 1);
+
+        return Order::with(['customer', 'driver'])
+            ->when($status, fn($q) => $q->where('status', $status))
+            ->when($search, fn($q) => $q->where(function ($q) use ($search) {
+                $q->where('id', 'like', "%{$search}%")
+                  ->orWhere('address', 'like', "%{$search}%")
+                  ->orWhereHas('customer', fn($q2) => $q2->where('name', 'like', "%{$search}%"));
+            }))
+            ->orderBy('created_at', 'desc')
+            ->paginate(20, ['*'], 'page', $page);
+    }
+
+    /**
+     * Grant a driver account access to the platform.
+     *
+     * @throws ValidationException
+     */
+    public function approveDriver(User $user): void
+    {
+        $this->assertIsDriver($user);
+        $user->driverProfile()->update(['is_approved' => true]);
+    }
+
+    /**
+     * Revoke a driver's platform access and invalidate all tokens.
+     *
+     * @throws ValidationException
+     */
+    public function rejectDriver(User $user): void
+    {
+        $this->assertIsDriver($user);
+        $user->driverProfile()->update(['is_approved' => false]);
+        $user->tokens()->delete();
+    }
+
+    /**
+     * Admin override to set any order status directly.
+     */
+    public function overrideOrderStatus(User $admin, Order $order, string $status, ?string $note = null): Order
+    {
+        $order->update(['status' => $status]);
+
+        $this->orderService->logStatus($order, $status, $admin->id, $note ?? 'Admin override');
+
+        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+    }
+
+    /**
+     * Single user with their associated orders.
+     */
+    public function showUser(User $user): User
+    {
+        if ($user->isCustomer()) {
+            $user->load(['ordersAsCustomer' => fn($q) => $q->with('driver')->orderBy('created_at', 'desc')->limit(50)]);
+        } elseif ($user->isDriver()) {
+            $user->load(['driverProfile', 'ordersAsDriver' => fn($q) => $q->with('customer')->orderBy('created_at', 'desc')->limit(50)]);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Update a user's editable fields.
+     *
+     * @param  array{ name?: string, phone?: string } $data
+     */
+    public function updateUser(User $user, array $data): User
+    {
+        $user->update(array_filter([
+            'name'  => $data['name']  ?? null,
+            'phone' => $data['phone'] ?? null,
+        ], fn($v) => $v !== null));
+
+        return $user->fresh('driverProfile');
+    }
+
+    /**
+     * Delete a user account safely.
+     * - Unassigns driver from any active orders.
+     * - Cancels customer's pending orders.
+     * - Revokes all tokens.
+     * - Cannot delete yourself or the last admin.
+     *
+     * @throws ValidationException
+     */
+    public function deleteUser(User $user, User $admin): void
+    {
+        if ($user->id === $admin->id) {
+            throw ValidationException::withMessages(['user' => ['You cannot delete your own account.']]);
+        }
+
+        if ($user->isAdmin()) {
+            $remaining = User::where('role', User::ROLE_ADMIN)->where('id', '!=', $user->id)->count();
+            if ($remaining === 0) {
+                throw ValidationException::withMessages(['user' => ['Cannot delete the last admin account.']]);
+            }
+        }
+
+        if ($user->isDriver()) {
+            // Unassign from active orders
+            Order::where('driver_id', $user->id)
+                ->whereIn('status', [Order::STATUS_ACCEPTED, Order::STATUS_IN_PROGRESS])
+                ->update(['driver_id' => null, 'status' => Order::STATUS_PENDING]);
+        }
+
+        if ($user->isCustomer()) {
+            // Cancel pending orders
+            Order::where('customer_id', $user->id)
+                ->where('status', Order::STATUS_PENDING)
+                ->update(['status' => Order::STATUS_CANCELLED]);
+        }
+
+        $user->tokens()->delete();
+        $user->delete();
+    }
+
+    /**
+     * Single order with full detail including status logs.
+     */
+    public function showOrder(Order $order): Order
+    {
+        return $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+    }
+
+    /**
+     * Assign (or reassign) an approved driver to an order.
+     *
+     * @throws ValidationException
+     */
+    public function assignDriver(Order $order, User $driver): Order
+    {
+        $this->assertIsDriver($driver);
+
+        if (!$driver->driverProfile?->is_approved) {
+            throw ValidationException::withMessages(['driver' => ['This driver has not been approved yet.']]);
+        }
+
+        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED])) {
+            throw ValidationException::withMessages(['order' => ['Cannot assign a driver to a completed or cancelled order.']]);
+        }
+
+        $order->update([
+            'driver_id' => $driver->id,
+            'status'    => Order::STATUS_ACCEPTED,
+        ]);
+
+        $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Assigned by admin');
+
+        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+    }
+
+    /**
+     * List all approved drivers (for assignment dropdowns).
+     */
+    public function listApprovedDrivers(): \Illuminate\Database\Eloquent\Collection
+    {
+        return User::with('driverProfile')
+            ->where('role', User::ROLE_DRIVER)
+            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', true))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * Current global platform fee setting.
+     */
+    public function getGlobalFee(): array
+    {
+        return [
+            'platform_fee' => PlatformSetting::getFee(),
+        ];
+    }
+
+    /**
+     * Update the global platform fee.
+     *
+     * @throws ValidationException
+     */
+    public function updateGlobalFee(float $fee): array
+    {
+        if ($fee < 0) {
+            throw ValidationException::withMessages(['platform_fee' => ['Fee cannot be negative.']]);
+        }
+        PlatformSetting::setFee($fee);
+        return ['platform_fee' => $fee, 'message' => 'Global platform fee updated.'];
+    }
+
+    /**
+     * Set (or clear) a custom platform fee for a specific driver.
+     * Pass null to reset the driver back to the global fee.
+     *
+     * @throws ValidationException
+     */
+    public function setDriverCustomFee(User $driver, ?float $fee): array
+    {
+        $this->assertIsDriver($driver);
+
+        if ($fee !== null && $fee < 0) {
+            throw ValidationException::withMessages(['fee' => ['Fee cannot be negative.']]);
+        }
+
+        $driver->driverProfile->update(['custom_platform_fee' => $fee]);
+
+        $message = $fee === null
+            ? "Custom fee cleared — {$driver->name} now uses the global fee."
+            : "Custom fee of R{$fee} set for {$driver->name}.";
+
+        return [
+            'message'         => $message,
+            'driver_id'       => $driver->id,
+            'custom_fee'      => $fee,
+            'effective_fee'   => $fee ?? PlatformSetting::getFee(),
+        ];
+    }
+
+    /**
+     * All approved drivers with their delivery counts and platform fees owed.
+     * Each driver's effective fee = custom_platform_fee ?? global fee.
+     */
+    public function getDriverFees(): array
+    {
+        $globalFee = PlatformSetting::getFee();
+
+        $drivers = User::with('driverProfile')
+            ->where('role', User::ROLE_DRIVER)
+            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', true))
+            ->orderBy('name')
+            ->get();
+
+        $rows = $drivers->map(function (User $driver) use ($globalFee) {
+            $customFee    = $driver->driverProfile?->custom_platform_fee;
+            $effectiveFee = $customFee !== null ? (float) $customFee : $globalFee;
+
+            $deliveries = Order::where('driver_id', $driver->id)
+                ->where('status', Order::STATUS_DELIVERED)
+                ->count();
+
+            return [
+                'driver_id'                 => $driver->id,
+                'name'                      => $driver->name,
+                'email'                     => $driver->email,
+                'phone'                     => $driver->phone,
+                'vehicle_plate'             => $driver->driverProfile?->vehicle_plate,
+                'total_deliveries'          => $deliveries,
+                'platform_fee_per_delivery' => $effectiveFee,
+                'has_custom_fee'            => $customFee !== null,
+                'custom_fee'                => $customFee !== null ? (float) $customFee : null,
+                'total_fee_owed'            => $deliveries * $effectiveFee,
+            ];
+        })->sortByDesc('total_fee_owed')->values();
+
+        return [
+            'drivers'                   => $rows,
+            'global_fee'                => $globalFee,
+            'total_outstanding'         => $rows->sum('total_fee_owed'),
+        ];
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function assertIsDriver(User $user): void
+    {
+        if (!$user->isDriver()) {
+            throw ValidationException::withMessages([
+                'user' => ['The specified user is not a driver.'],
+            ]);
+        }
+    }
+}

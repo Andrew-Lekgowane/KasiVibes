@@ -1,0 +1,97 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FeedbackController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\DriverController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\SupportController;
+
+/*
+|--------------------------------------------------------------------------
+| API Routes
+|--------------------------------------------------------------------------
+*/
+
+// Public routes
+Route::post('/auth/register', [AuthController::class, 'register']);
+Route::post('/auth/login',    [AuthController::class, 'login']);
+
+// Authenticated routes
+Route::middleware('auth:sanctum')->group(function () {
+
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/auth/me',      [AuthController::class, 'me']);
+
+    // ─── Feedback (any authenticated role) ──────────────────────────────────
+    Route::post('/feedback', [FeedbackController::class, 'store']);
+
+    // ─── Support tickets (any authenticated role) ────────────────────────────
+    Route::post('/support',      [SupportController::class, 'store']);
+    Route::get('/support/my',    [SupportController::class, 'myTickets']);
+
+    // ─── Customer ───────────────────────────────────────────────────────────
+    Route::middleware('role:customer')->group(function () {
+        Route::post('/orders',        [OrderController::class, 'store']);
+        Route::get('/orders/my',      [OrderController::class, 'myOrders']);
+        Route::get('/orders/{order}', [OrderController::class, 'show']);
+    });
+
+    // ─── Driver ─────────────────────────────────────────────────────────────
+    Route::middleware('role:driver')->group(function () {
+        Route::get('/driver/orders/available',          [DriverController::class, 'availableOrders']);
+        Route::get('/driver/orders/my',                 [DriverController::class, 'myOrders']);
+        Route::post('/driver/orders/{order}/accept',    [DriverController::class, 'acceptOrder']);
+        Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
+
+        // Pricing & earnings
+        Route::get('/driver/pricing',                   [DriverController::class, 'getPricing']);
+        Route::put('/driver/pricing',                   [DriverController::class, 'updatePricing']);
+        Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);
+    });
+
+    // ─── Admin ──────────────────────────────────────────────────────────────
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/stats',                        [AdminController::class, 'stats']);
+
+        // Users
+        Route::get('/users',                        [AdminController::class, 'users']);
+        Route::get('/users/{user}',                 [AdminController::class, 'showUser']);
+        Route::patch('/users/{user}',               [AdminController::class, 'updateUser']);
+        Route::delete('/users/{user}',              [AdminController::class, 'deleteUser']);
+
+        // Orders
+        Route::get('/orders',                       [AdminController::class, 'orders']);
+        Route::get('/orders/{order}',               [AdminController::class, 'showOrder']);
+        Route::patch('/orders/{order}/status',      [AdminController::class, 'updateOrderStatus']);
+        Route::post('/orders/{order}/assign',       [AdminController::class, 'assignDriver']);
+
+        // Drivers
+        Route::get('/drivers/pending',              [AdminController::class, 'pendingDrivers']);
+        Route::get('/drivers/approved',             [AdminController::class, 'approvedDrivers']);
+        Route::patch('/drivers/{user}/approve',     [AdminController::class, 'approveDriver']);
+        Route::patch('/drivers/{user}/reject',      [AdminController::class, 'rejectDriver']);
+
+        // Platform fees
+        Route::get('/drivers/fees',                 [AdminController::class, 'driverFees']);
+        Route::patch('/drivers/{user}/fee',         [AdminController::class, 'setDriverFee']);
+
+        // Platform settings (global fee)
+        Route::get('/settings',                     [AdminController::class, 'getSettings']);
+        Route::patch('/settings',                   [AdminController::class, 'updateSettings']);
+
+        // Feedback inbox
+        Route::get('/feedback',                     [FeedbackController::class, 'index']);
+        Route::get('/feedback/unread-count',        [FeedbackController::class, 'unreadCount']);
+        Route::patch('/feedback/{feedback}/read',   [FeedbackController::class, 'markRead']);
+        Route::delete('/feedback/{feedback}',       [FeedbackController::class, 'destroy']);
+
+        // Support tickets inbox
+        Route::get('/support',                          [SupportController::class, 'index']);
+        Route::get('/support/open-count',               [SupportController::class, 'openCount']);
+        Route::post('/support/{ticket}/reply',          [SupportController::class, 'reply']);
+        Route::patch('/support/{ticket}/status',        [SupportController::class, 'updateStatus']);
+        Route::delete('/support/{ticket}',              [SupportController::class, 'destroy']);
+    });
+});

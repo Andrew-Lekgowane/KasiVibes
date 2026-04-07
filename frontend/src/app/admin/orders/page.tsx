@@ -1,0 +1,415 @@
+'use client'
+
+import React, { useCallback, useEffect, useState } from 'react'
+import { DashboardLayout } from '@/components/layout/DashboardLayout'
+import { Card, EmptyState } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Input, Select } from '@/components/ui/Input'
+import type { SelectOption } from '@/components/ui/Input'
+import { Modal } from '@/components/ui/Modal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { Pagination } from '@/components/ui/Pagination'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
+import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
+import { adminApi, getErrorMessage } from '@/lib/api'
+import type { Order, OrderStatus, OrderStatusLog, PaginatedResponse, User } from '@/lib/types'
+import { format } from 'date-fns'
+import toast from 'react-hot-toast'
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const STATUS_OPTIONS: SelectOption[] = [
+  { value: '',            label: 'All Statuses' },
+  { value: 'pending',     label: 'Pending'       },
+  { value: 'accepted',    label: 'Accepted'      },
+  { value: 'in_progress', label: 'In Progress'   },
+  { value: 'delivered',   label: 'Delivered'     },
+  { value: 'cancelled',   label: 'Cancelled'     },
+]
+const OVERRIDE_OPTIONS: SelectOption[] = STATUS_OPTIONS.filter((o) => o.value !== '')
+
+// ─── Order Detail Modal ───────────────────────────────────────────────────────
+
+function OrderDetailModal({ orderId, onClose }: { orderId: number; onClose: () => void }) {
+  const [order, setOrder]     = useState<Order | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    adminApi.getOrder(orderId)
+      .then(setOrder)
+      .catch((err) => toast.error(getErrorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [orderId])
+
+  return (
+    <Modal open onClose={onClose} title={`Order #${orderId}`} maxWidth="lg">
+      {loading || !order ? (
+        <div className="py-8 text-center text-gray-400 text-sm">Loading…</div>
+      ) : (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Customer</p>
+              <p className="font-medium text-gray-800">{order.customer?.name ?? '—'}</p>
+              <p className="text-xs text-gray-400">{order.customer?.email}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Driver</p>
+              <p className="font-medium text-gray-800">{order.driver?.name ?? 'Unassigned'}</p>
+              {order.driver?.driver_profile && (
+                <p className="text-xs text-gray-400">{order.driver.driver_profile.vehicle_plate}</p>
+              )}
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Status</p>
+              <OrderStatusBadge status={order.status} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Quantity</p>
+              <p className="text-gray-700">{order.quantity_liters.toLocaleString()} L</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Delivery Type</p>
+              <p className="capitalize text-gray-700">{order.delivery_type}</p>
+            </div>
+            {order.scheduled_at && (
+              <div>
+                <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Scheduled For</p>
+                <p className="text-gray-700">{format(new Date(order.scheduled_at), 'dd MMM yyyy HH:mm')}</p>
+              </div>
+            )}
+            <div className="col-span-2">
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Address</p>
+              <p className="text-gray-700">{order.address || '—'}</p>
+            </div>
+            {order.notes && (
+              <div className="col-span-2">
+                <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Notes</p>
+                <p className="text-gray-700">{order.notes}</p>
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Created</p>
+              <p className="text-gray-500 text-xs">{format(new Date(order.created_at), 'dd MMM yyyy HH:mm')}</p>
+            </div>
+          </div>
+
+          {(order.status_logs ?? []).length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Status History</p>
+              <div className="space-y-1.5">
+                {(order.status_logs as OrderStatusLog[]).map((log) => (
+                  <div key={log.id} className="flex items-start gap-3 text-xs flex-wrap">
+                    <span className="text-gray-300 shrink-0 mt-0.5">
+                      {format(new Date(log.created_at), 'dd MMM yy HH:mm')}
+                    </span>
+                    <OrderStatusBadge status={log.status} />
+                    <span className="text-gray-500">
+                      by <span className="font-medium text-gray-700">{log.changedBy?.name ?? `#${log.changed_by}`}</span>
+                      {log.note ? ` — ${log.note}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+// ─── Assign Driver Modal ──────────────────────────────────────────────────────
+
+function AssignDriverModal({ order, onClose, onAssigned }: { order: Order; onClose: () => void; onAssigned: () => void }) {
+  const [drivers,   setDrivers]   = useState<User[]>([])
+  const [driverId,  setDriverId]  = useState<string>('')
+  const [loading,   setLoading]   = useState(true)
+  const [assigning, setAssigning] = useState(false)
+
+  useEffect(() => {
+    adminApi.approvedDrivers()
+      .then((list) => { setDrivers(list); if (list.length > 0) setDriverId(String(list[0].id)) })
+      .catch((err) => toast.error(getErrorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const driverOptions: SelectOption[] = drivers.map((d) => ({
+    value: d.id,
+    label: `${d.name} — ${d.driver_profile?.vehicle_plate ?? ''} (${(d.driver_profile?.vehicle_capacity_liters ?? 0).toLocaleString()} L)`,
+  }))
+
+  async function assign() {
+    if (!driverId) return
+    setAssigning(true)
+    try {
+      await adminApi.assignDriver(order.id, Number(driverId))
+      toast.success('Driver assigned successfully.')
+      onAssigned()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Assign Driver — Order #${order.id}`} maxWidth="sm">
+      <div className="space-y-4">
+        {order.driver && (
+          <p className="text-sm text-gray-500">
+            Currently assigned: <span className="font-medium text-gray-700">{order.driver.name}</span>
+          </p>
+        )}
+        {loading ? (
+          <p className="text-sm text-gray-400">Loading drivers…</p>
+        ) : drivers.length === 0 ? (
+          <p className="text-sm text-gray-400">No approved drivers available.</p>
+        ) : (
+          <Select label="Select Driver" value={driverId} options={driverOptions} onChange={(e) => setDriverId(e.target.value)} />
+        )}
+        <div className="flex gap-2 pt-1">
+          <Button className="flex-1" loading={assigning} disabled={!driverId || loading} onClick={() => void assign()}>
+            Assign Driver
+          </Button>
+          <Button className="flex-1" variant="secondary" disabled={assigning} onClick={onClose}>Cancel</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+// ─── Order Row Actions ────────────────────────────────────────────────────────
+
+function OrderRowActions({
+  order,
+  onView,
+  onOverride,
+  onAssign,
+  onCancel,
+}: {
+  order: Order
+  onView: () => void
+  onOverride: () => void
+  onAssign: () => void
+  onCancel: () => void
+}) {
+  const active = !['delivered', 'cancelled'].includes(order.status)
+
+  const actions = [
+    {
+      label: 'View Details',
+      variant: 'ghost' as const,
+      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>,
+      onClick: onView,
+    },
+    {
+      label: 'Override Status',
+      variant: 'secondary' as const,
+      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>,
+      onClick: onOverride,
+    },
+    {
+      label: order.driver ? 'Reassign Driver' : 'Assign Driver',
+      variant: 'secondary' as const,
+      hidden: !active,
+      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>,
+      onClick: onAssign,
+    },
+    {
+      label: 'Cancel Order',
+      variant: 'danger' as const,
+      hidden: !active,
+      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>,
+      onClick: onCancel,
+    },
+  ]
+
+  const meta = [
+    { label: 'Customer', value: order.customer?.name ?? '—' },
+    { label: 'Driver',   value: order.driver?.name ?? 'Unassigned' },
+    { label: 'Qty',      value: `${order.quantity_liters.toLocaleString()} L` },
+    { label: 'Status',   value: <OrderStatusBadge status={order.status} /> },
+    { label: 'Type',     value: <span className="capitalize">{order.delivery_type}</span> },
+    { label: 'Date',     value: format(new Date(order.created_at), 'dd MMM yyyy') },
+  ]
+
+  return (
+    <ActionsMenu
+      title={`Order #${order.id}`}
+      subtitle={order.address}
+      meta={meta}
+      actions={actions}
+    />
+  )
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function AdminOrdersPage(): React.JSX.Element {
+  const [data,         setData]         = useState<PaginatedResponse<Order> | null>(null)
+  const [loading,      setLoading]      = useState<boolean>(true)
+  const [statusFilter, setStatusFilter] = useState<string>('')
+  const [search,       setSearch]       = useState<string>('')
+  const [page,         setPage]         = useState<number>(1)
+
+  const [viewOrderId,   setViewOrderId]   = useState<number | null>(null)
+  const [overrideOrder, setOverrideOrder] = useState<Order | null>(null)
+  const [newStatus,     setNewStatus]     = useState<OrderStatus>('pending')
+  const [overriding,    setOverriding]    = useState<boolean>(false)
+  const [assignOrder,   setAssignOrder]   = useState<Order | null>(null)
+  const [cancelOrder,   setCancelOrder]   = useState<Order | null>(null)
+  const [cancelling,    setCancelling]    = useState(false)
+
+  const fetchOrders = useCallback(async (): Promise<void> => {
+    setLoading(true)
+    try {
+      const result = await adminApi.orders({ status: statusFilter || undefined, search: search || undefined, page })
+      setData(result)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [statusFilter, search, page])
+
+  useEffect(() => { void fetchOrders() }, [fetchOrders])
+
+  function openOverride(order: Order) { setOverrideOrder(order); setNewStatus(order.status) }
+
+  async function handleOverride(): Promise<void> {
+    if (!overrideOrder) return
+    setOverriding(true)
+    try {
+      await adminApi.updateOrderStatus(overrideOrder.id, { status: newStatus, note: 'Admin override' })
+      toast.success('Order status updated.')
+      setOverrideOrder(null)
+      void fetchOrders()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setOverriding(false)
+    }
+  }
+
+  async function handleCancel(): Promise<void> {
+    if (!cancelOrder) return
+    setCancelling(true)
+    try {
+      await adminApi.updateOrderStatus(cancelOrder.id, { status: 'cancelled', note: 'Cancelled by admin' })
+      toast.success(`Order #${cancelOrder.id} cancelled.`)
+      setCancelOrder(null)
+      void fetchOrders()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const orders = data?.data ?? []
+
+  return (
+    <DashboardLayout title="Manage Orders">
+      <div className="space-y-4">
+        {/* Filters */}
+        <div className="flex gap-3 flex-wrap items-end">
+          <Input
+            placeholder="Search by ID, customer or address…"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+            className="flex-1 min-w-0 max-w-xs"
+          />
+          <Select
+            value={statusFilter}
+            options={STATUS_OPTIONS}
+            onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
+            className="w-44"
+          />
+          <Button variant="secondary" size="sm" onClick={() => void fetchOrders()}>Refresh</Button>
+        </div>
+
+        {loading ? (
+          <PageLoader />
+        ) : orders.length === 0 ? (
+          <EmptyState emoji="📋" title="No orders found" description="Try changing the status filter or search." />
+        ) : (
+          <Card padding={false}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[780px]">
+                <thead className="border-b border-gray-100">
+                  <tr>
+                    {['ID', 'Customer', 'Driver', 'Qty (L)', 'Type', 'Status', 'Date', 'Actions'].map((h) => (
+                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider last:w-24">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {orders.map((order) => (
+                    <tr key={order.id} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-4 py-3 font-mono text-gray-400 text-xs">#{order.id}</td>
+                      <td className="px-4 py-3 font-medium text-gray-800">{order.customer?.name ?? '—'}</td>
+                      <td className="px-4 py-3 text-gray-500">{order.driver?.name ?? 'Unassigned'}</td>
+                      <td className="px-4 py-3 text-gray-700">{order.quantity_liters.toLocaleString()}</td>
+                      <td className="px-4 py-3 capitalize text-gray-500">{order.delivery_type}</td>
+                      <td className="px-4 py-3"><OrderStatusBadge status={order.status} /></td>
+                      <td className="px-4 py-3 text-gray-400 text-xs">{format(new Date(order.created_at), 'dd MMM yy')}</td>
+                      <td className="px-4 py-3">
+                        <OrderRowActions
+                          order={order}
+                          onView={() => setViewOrderId(order.id)}
+                          onOverride={() => openOverride(order)}
+                          onAssign={() => setAssignOrder(order)}
+                          onCancel={() => setCancelOrder(order)}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-4 pb-3">
+              <Pagination currentPage={data?.current_page ?? 1} lastPage={data?.last_page ?? 1} total={data?.total} onPrev={() => setPage((p) => p - 1)} onNext={() => setPage((p) => p + 1)} />
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {viewOrderId !== null && <OrderDetailModal orderId={viewOrderId} onClose={() => setViewOrderId(null)} />}
+
+      <Modal open={!!overrideOrder} onClose={() => setOverrideOrder(null)} title={`Override Order #${overrideOrder?.id}`}>
+        <div className="space-y-4">
+          {overrideOrder && (
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              Current status: <OrderStatusBadge status={overrideOrder.status} />
+            </div>
+          )}
+          <Select label="New Status" value={newStatus} options={OVERRIDE_OPTIONS} onChange={(e) => setNewStatus(e.target.value as OrderStatus)} />
+          <div className="flex gap-2 pt-2">
+            <Button className="flex-1" loading={overriding} onClick={() => void handleOverride()}>Apply Change</Button>
+            <Button className="flex-1" variant="secondary" onClick={() => setOverrideOrder(null)}>Cancel</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {assignOrder && (
+        <AssignDriverModal order={assignOrder} onClose={() => setAssignOrder(null)} onAssigned={() => { setAssignOrder(null); void fetchOrders() }} />
+      )}
+
+      <ConfirmModal
+        open={cancelOrder !== null}
+        title={`Cancel Order #${cancelOrder?.id}?`}
+        message="The order will be marked as cancelled. This cannot be undone."
+        confirmLabel="Yes, Cancel Order"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={() => void handleCancel()}
+        onCancel={() => setCancelOrder(null)}
+      />
+    </DashboardLayout>
+  )
+}

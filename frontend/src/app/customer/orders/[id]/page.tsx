@@ -1,0 +1,227 @@
+'use client'
+
+import React, { useCallback, useEffect, useState } from 'react'
+import { useParams, useRouter } from 'next/navigation'
+import { format } from 'date-fns'
+import { DashboardLayout } from '@/components/layout/DashboardLayout'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
+import { orderApi, getErrorMessage } from '@/lib/api'
+import type { Order } from '@/lib/types'
+import toast from 'react-hot-toast'
+
+// ─── Status timeline step ────────────────────────────────────────────────────
+
+const STATUS_STEPS = ['pending', 'accepted', 'in_progress', 'delivered'] as const
+type TimelineStatus = (typeof STATUS_STEPS)[number]
+
+const STEP_LABELS: Record<TimelineStatus, string> = {
+  pending:     'Order Placed',
+  accepted:    'Driver Assigned',
+  in_progress: 'En Route',
+  delivered:   'Delivered',
+}
+
+function StatusTimeline({ currentStatus }: { currentStatus: string }): React.JSX.Element {
+  const isCancelled = currentStatus === 'cancelled'
+  const activeIndex = STATUS_STEPS.indexOf(currentStatus as TimelineStatus)
+
+  if (isCancelled) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-red-500 font-medium">
+        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        Order Cancelled
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      {STATUS_STEPS.map((step, i) => {
+        const done    = i <= activeIndex
+        const current = i === activeIndex
+
+        return (
+          <React.Fragment key={step}>
+            <div className="flex flex-col items-center gap-1">
+              <div
+                className={[
+                  'h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors',
+                  done
+                    ? current
+                      ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                      : 'bg-green-500 text-white'
+                    : 'bg-gray-100 text-gray-400',
+                ].join(' ')}
+              >
+                {done && !current ? (
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                ) : (
+                  i + 1
+                )}
+              </div>
+              <span className={['text-xs whitespace-nowrap', done ? 'text-gray-700 font-medium' : 'text-gray-400'].join(' ')}>
+                {STEP_LABELS[step]}
+              </span>
+            </div>
+            {i < STATUS_STEPS.length - 1 && (
+              <div className={['flex-1 h-0.5 mb-5 mx-1', i < activeIndex ? 'bg-green-400' : 'bg-gray-100'].join(' ')} />
+            )}
+          </React.Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function OrderDetailPage(): React.JSX.Element {
+  const params = useParams()
+  const router = useRouter()
+  const id     = Number(params?.id)
+
+  const [order,   setOrder]   = useState<Order | null>(null)
+  const [loading, setLoading] = useState<boolean>(true)
+
+  const fetchOrder = useCallback(async (): Promise<void> => {
+    if (!id) return
+    setLoading(true)
+    try {
+      const result = await orderApi.getById(id)
+      setOrder(result)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+      router.push('/customer/orders')
+    } finally {
+      setLoading(false)
+    }
+  }, [id, router])
+
+  useEffect(() => { void fetchOrder() }, [fetchOrder])
+
+  if (loading) return <DashboardLayout title="Order Details"><PageLoader /></DashboardLayout>
+  if (!order)  return <DashboardLayout title="Order Details"><p className="text-gray-500">Order not found.</p></DashboardLayout>
+
+  return (
+    <DashboardLayout title={`Order #${order.id}`}>
+      <div className="max-w-2xl mx-auto space-y-5">
+
+        {/* Header */}
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="text-xl font-semibold text-gray-800">Order #{order.id}</h2>
+            <p className="text-sm text-gray-400 mt-0.5">
+              Placed {format(new Date(order.created_at), 'dd MMM yyyy, HH:mm')}
+            </p>
+          </div>
+          <OrderStatusBadge status={order.status} />
+        </div>
+
+        {/* Timeline */}
+        <Card>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Delivery Progress</h3>
+          <StatusTimeline currentStatus={order.status} />
+        </Card>
+
+        {/* Order info */}
+        <Card>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Details</h3>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+            <div>
+              <dt className="text-gray-400">Quantity</dt>
+              <dd className="font-medium text-gray-800">{order.quantity_liters.toLocaleString()} L</dd>
+            </div>
+            <div>
+              <dt className="text-gray-400">Delivery Type</dt>
+              <dd className="font-medium text-gray-800 capitalize">
+                {order.delivery_type === 'asap' ? 'ASAP' : 'Scheduled'}
+              </dd>
+            </div>
+            {order.scheduled_at && (
+              <div className="col-span-2">
+                <dt className="text-gray-400">Scheduled For</dt>
+                <dd className="font-medium text-gray-800">
+                  {format(new Date(order.scheduled_at), 'dd MMM yyyy, HH:mm')}
+                </dd>
+              </div>
+            )}
+            <div className="col-span-2">
+              <dt className="text-gray-400">Delivery Address</dt>
+              <dd className="font-medium text-gray-800">{order.address}</dd>
+            </div>
+            {order.notes && (
+              <div className="col-span-2">
+                <dt className="text-gray-400">Notes</dt>
+                <dd className="text-gray-600 italic">&ldquo;{order.notes}&rdquo;</dd>
+              </div>
+            )}
+          </dl>
+        </Card>
+
+        {/* Driver info */}
+        {order.driver && (
+          <Card>
+            <h3 className="text-sm font-semibold text-gray-700 mb-4">Your Driver</h3>
+            <div className="flex items-center gap-4">
+              <div className="h-10 w-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-semibold shrink-0">
+                {order.driver.name.charAt(0).toUpperCase()}
+              </div>
+              <div>
+                <p className="font-medium text-gray-800">{order.driver.name}</p>
+                <p className="text-sm text-gray-400">{order.driver.phone}</p>
+                {order.driver.driver_profile && (
+                  <div className="flex gap-2 mt-1">
+                    <Badge color="gray">{order.driver.driver_profile.vehicle_plate}</Badge>
+                    <Badge color="blue">
+                      {order.driver.driver_profile.vehicle_capacity_liters.toLocaleString()} L tank
+                    </Badge>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Status log */}
+        {order.status_logs && order.status_logs.length > 0 && (
+          <Card>
+            <h3 className="text-sm font-semibold text-gray-700 mb-4">Activity Log</h3>
+            <ol className="space-y-3">
+              {order.status_logs.map((log) => (
+                <li key={log.id} className="flex gap-3 text-sm">
+                  <div className="mt-0.5">
+                    <div className="h-2 w-2 rounded-full bg-blue-500 mt-1.5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <OrderStatusBadge status={log.status} />
+                      {log.changedBy && (
+                        <span className="text-gray-400 text-xs">by {log.changedBy.name}</span>
+                      )}
+                    </div>
+                    {log.note && <p className="text-gray-500 mt-0.5 italic">{log.note}</p>}
+                    <p className="text-gray-300 text-xs mt-0.5">
+                      {format(new Date(log.created_at), 'dd MMM yyyy, HH:mm')}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        )}
+
+        <Button variant="secondary" onClick={() => router.push('/customer/orders')}>
+          ← Back to Orders
+        </Button>
+      </div>
+    </DashboardLayout>
+  )
+}
