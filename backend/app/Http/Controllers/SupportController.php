@@ -59,7 +59,7 @@ class SupportController extends Controller
 
         $query = SupportTicket::with('user:id,name,email,role')
             ->orderByRaw("FIELD(status, 'open', 'in_progress', 'resolved', 'closed')")
-            ->orderBy('created_at', 'asc');
+            ->orderBy('created_at', 'desc');
 
         if ($status)   $query->where('status', $status);
         if ($priority) $query->where('priority', $priority);

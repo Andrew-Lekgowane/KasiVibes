@@ -20,7 +20,7 @@ class DriverService
     {
         return Order::with('customer')
             ->where('status', Order::STATUS_PENDING)
-            ->orderBy('created_at', 'asc')
+            ->orderBy('created_at', 'desc')
             ->paginate(20, ['*'], 'page', $page);
     }
 
@@ -51,9 +51,20 @@ class DriverService
             ]);
         }
 
+        // Lock in the admin commission at the moment this driver takes the
+        // order. Calculated as `price * commission_percent / 100` using the
+        // price that was snapshotted when the customer placed the order.
+        //
+        // This two-stage snapshot means neither a price change nor a
+        // commission change can retroactively rewrite what either party
+        // sees on an already-taken order.
+        $price      = $order->price !== null ? (float) $order->price : 0.0;
+        $commission = PlatformSetting::commissionFor($price);
+
         $order->update([
-            'driver_id' => $driver->id,
-            'status'    => Order::STATUS_ACCEPTED,
+            'driver_id'    => $driver->id,
+            'status'       => Order::STATUS_ACCEPTED,
+            'platform_fee' => $commission,
         ]);
 
         $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Order accepted by driver');
@@ -120,124 +131,92 @@ class DriverService
     {
         return Order::with(['customer', 'statusLogs'])
             ->where('driver_id', $driver->id)
-            ->orderBy('updated_at', 'desc')
+            ->orderBy('created_at', 'desc')
             ->paginate(10, ['*'], 'page', $page);
     }
 
-    // ─── Pricing ──────────────────────────────────────────────────────────────
-
-    /** Hard-coded fallback fee — used only when the DB row is missing. */
-    public const PLATFORM_FEE = 20;
-
-    /** Volume tiers available for pricing (litres). */
-    public const VOLUME_TIERS = [500, 1000, 2000, 3000, 5000, 10000];
-
     /**
-     * Resolve the effective platform fee for a driver:
-     *   1. Driver's custom_platform_fee (if admin has set one)
-     *   2. Global fee from platform_settings table
-     *   3. Hard-coded fallback (R20)
-     */
-    public function effectiveFee(User $driver): float
-    {
-        $custom = $driver->driverProfile?->custom_platform_fee;
-        if ($custom !== null) {
-            return (float) $custom;
-        }
-        return PlatformSetting::getFee();
-    }
-
-    /**
-     * Return this driver's saved delivery prices plus their effective fee.
-     */
-    public function getPricing(User $driver): array
-    {
-        return [
-            'prices'                    => $driver->driverProfile->delivery_prices ?? [],
-            'volume_tiers'              => self::VOLUME_TIERS,
-            'effective_fee'             => $this->effectiveFee($driver),
-            'has_custom_fee'            => $driver->driverProfile?->custom_platform_fee !== null,
-            'global_fee'                => PlatformSetting::getFee(),
-        ];
-    }
-
-    /**
-     * Persist the driver's per-volume prices.
-     * Only keys matching VOLUME_TIERS are stored; others are silently dropped.
+     * Release an accepted order back to the pending pool so other drivers
+     * can pick it up. Only allowed while the order is still in 'accepted'
+     * status (i.e. before the driver starts the delivery).
      *
-     * @param  array<string,float>  $prices  e.g. ["1000" => 100, "2000" => 180]
+     * @throws AuthorizationException  When the driver does not own this order.
+     * @throws ValidationException     When the order is already in progress/delivered.
      */
-    public function updatePricing(User $driver, array $prices): array
+    public function releaseOrder(User $driver, Order $order): Order
     {
-        // Only accept recognised tiers; cast values to float
-        $clean = [];
-        foreach (self::VOLUME_TIERS as $tier) {
-            if (array_key_exists((string) $tier, $prices)) {
-                $value = (float) $prices[(string) $tier];
-                if ($value > 0) {
-                    $clean[(string) $tier] = $value;
-                }
-            }
+        if ($order->driver_id !== $driver->id) {
+            throw new AuthorizationException('You are not assigned to this order.');
         }
 
-        $driver->driverProfile->update(['delivery_prices' => $clean ?: null]);
+        if ($order->status !== Order::STATUS_ACCEPTED) {
+            throw ValidationException::withMessages([
+                'order' => ['You can only release an order that is still in accepted status.'],
+            ]);
+        }
 
-        return [
-            'message'      => 'Pricing saved successfully.',
-            'prices'       => $clean,
-            'volume_tiers' => self::VOLUME_TIERS,
-        ];
+        $order->update([
+            'driver_id'    => null,
+            'status'       => Order::STATUS_PENDING,
+            'platform_fee' => null,
+        ]);
+
+        $this->orderService->logStatus($order, Order::STATUS_PENDING, $driver->id, 'Order released by driver');
+
+        return $order->load(['customer', 'statusLogs.changedBy']);
     }
 
     /**
-     * Return a full earnings + platform-fee summary for this driver.
+     * Full earnings + platform-commission summary for this driver.
      *
-     * Uses the driver's custom fee if set, otherwise the global fee.
-     * Platform fee is ALWAYS shown regardless of whether the driver has set prices.
+     * Earnings = sum(order.price) on delivered orders MINUS sum(order.platform_fee).
+     * Both numbers are snapshotted at order time, so changing global prices or
+     * the admin commission percent later never rewrites past earnings.
      */
     public function getEarnings(User $driver): array
     {
         $delivered = Order::where('driver_id', $driver->id)
             ->where('status', Order::STATUS_DELIVERED)
-            ->get(['id', 'quantity_liters']);
+            ->get(['id', 'quantity_liters', 'platform_fee', 'price']);
 
-        $effectiveFee    = $this->effectiveFee($driver);
         $totalDeliveries = $delivered->count();
-        $platformFeeOwed = $totalDeliveries * $effectiveFee;
 
-        $prices     = $driver->driverProfile->delivery_prices ?? [];
-        $hasPricing = !empty($prices);
+        // Sum snapshotted commission amounts owed to admin for delivered orders.
+        $platformFeeOwed = (float) $delivered->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
 
-        $breakdown     = [];
-        $totalEarnings = 0.0;
+        // Sum snapshotted customer prices (gross earnings before commission).
+        $totalEarnings = (float) $delivered->sum(
+            fn ($o) => $o->price !== null ? (float) $o->price : 0.0
+        );
 
-        if ($hasPricing) {
-            foreach ($delivered->groupBy('quantity_liters') as $qty => $orders) {
-                $unitPrice = (float) ($prices[(string) $qty] ?? 0);
-                $count     = $orders->count();
-                $subtotal  = $count * $unitPrice;
-                $totalEarnings += $subtotal;
-                $breakdown[] = [
-                    'quantity'   => (int) $qty,
-                    'count'      => $count,
-                    'unit_price' => $unitPrice,
-                    'subtotal'   => $subtotal,
-                ];
-            }
-            usort($breakdown, static fn($a, $b) => $a['quantity'] - $b['quantity']);
+        // Per-tier breakdown from the snapshotted prices (so fee/price
+        // changes don't rewrite what the driver sees here either).
+        $breakdown = [];
+        foreach ($delivered->groupBy('quantity_liters') as $qty => $orders) {
+            $count    = $orders->count();
+            $subtotal = (float) $orders->sum(
+                fn ($o) => $o->price !== null ? (float) $o->price : 0.0
+            );
+            $unitPrice = $count > 0 ? round($subtotal / $count, 2) : 0.0;
+            $breakdown[] = [
+                'quantity'   => (int) $qty,
+                'count'      => $count,
+                'unit_price' => $unitPrice,
+                'subtotal'   => $subtotal,
+            ];
         }
+        usort($breakdown, static fn($a, $b) => $a['quantity'] - $b['quantity']);
 
         return [
-            'has_pricing'               => $hasPricing,
-            'prices'                    => $prices,
-            'volume_tiers'              => self::VOLUME_TIERS,
+            'prices'                    => PlatformSetting::getDeliveryPrices(),
+            'volume_tiers'              => PlatformSetting::VOLUME_TIERS,
+            'commission_percent'        => PlatformSetting::getCommissionPercent(),
             'total_deliveries'          => $totalDeliveries,
-            'platform_fee_per_delivery' => $effectiveFee,
-            'has_custom_fee'            => $driver->driverProfile?->custom_platform_fee !== null,
-            'global_fee'                => PlatformSetting::getFee(),
             'platform_fee_owed'         => $platformFeeOwed,
-            'total_earnings'            => $hasPricing ? $totalEarnings : null,
-            'net_earnings'              => $hasPricing ? max(0.0, $totalEarnings - $platformFeeOwed) : null,
+            'total_earnings'            => $totalEarnings,
+            'net_earnings'              => max(0.0, $totalEarnings - $platformFeeOwed),
             'breakdown'                 => $breakdown,
         ];
     }

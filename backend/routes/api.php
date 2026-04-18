@@ -31,6 +31,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/support',      [SupportController::class, 'store']);
     Route::get('/support/my',    [SupportController::class, 'myTickets']);
 
+    // ─── Global pricing (any authenticated role) ────────────────────────────
+    // Customer sees what they'll pay; driver sees the same prices for context.
+    Route::get('/pricing', [OrderController::class, 'pricing']);
+
     // ─── Customer ───────────────────────────────────────────────────────────
     Route::middleware('role:customer')->group(function () {
         Route::post('/orders',        [OrderController::class, 'store']);
@@ -43,11 +47,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/driver/orders/available',          [DriverController::class, 'availableOrders']);
         Route::get('/driver/orders/my',                 [DriverController::class, 'myOrders']);
         Route::post('/driver/orders/{order}/accept',    [DriverController::class, 'acceptOrder']);
+        Route::post('/driver/orders/{order}/release',   [DriverController::class, 'releaseOrder']);
         Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
 
-        // Pricing & earnings
-        Route::get('/driver/pricing',                   [DriverController::class, 'getPricing']);
-        Route::put('/driver/pricing',                   [DriverController::class, 'updatePricing']);
+        // Earnings (pricing is global now — read via GET /pricing)
         Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);
     });
 
@@ -73,11 +76,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/drivers/{user}/approve',     [AdminController::class, 'approveDriver']);
         Route::patch('/drivers/{user}/reject',      [AdminController::class, 'rejectDriver']);
 
-        // Platform fees
+        // Driver commission totals (per-driver custom fees removed — pricing is global)
         Route::get('/drivers/fees',                 [AdminController::class, 'driverFees']);
-        Route::patch('/drivers/{user}/fee',         [AdminController::class, 'setDriverFee']);
 
-        // Platform settings (global fee)
+        // Platform settings (global delivery prices + commission percent)
         Route::get('/settings',                     [AdminController::class, 'getSettings']);
         Route::patch('/settings',                   [AdminController::class, 'updateSettings']);
 

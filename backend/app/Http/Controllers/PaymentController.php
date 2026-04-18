@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
-use App\Services\DriverService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -65,18 +64,24 @@ class PaymentController extends Controller
      */
     public function myStats(Request $request): JsonResponse
     {
-        $user    = $request->user();
-        $service = app(DriverService::class);
-        $fee     = $service->effectiveFee($user);
+        $user = $request->user();
 
-        // Delivery stats
-        $totalDeliveries = $user->ordersAsDriver()->where('status', 'delivered')->count();
+        // Delivery stats — sum the snapshotted commission on each order so
+        // later changes to prices or the commission % never rewrite history.
+        $deliveredOrders = $user->ordersAsDriver()
+            ->where('status', 'delivered')
+            ->get(['id', 'platform_fee', 'updated_at']);
+
+        $totalDeliveries = $deliveredOrders->count();
         $totalAccepted   = $user->ordersAsDriver()
             ->whereIn('status', ['accepted', 'in_progress', 'delivered', 'cancelled'])
             ->count();
 
-        // Payment stats
-        $totalOwed      = $totalDeliveries * $fee;
+        // Payment stats — snapshotted commission only; rows with NULL are
+        // treated as 0 (should only happen for very old historical orders).
+        $totalOwed      = (float) $deliveredOrders->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
         $confirmedPaid  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
         $pendingAmount  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'pending')->sum('amount');
         $confirmedCount = DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->count();
@@ -94,13 +99,17 @@ class PaymentController extends Controller
             ->orderByDesc('reviewed_at')
             ->value('reviewed_at');
 
-        $cycleDeliveries = $user->ordersAsDriver()
-            ->where('status', 'delivered')
-            ->when($lastConfirmedAt, fn ($q) => $q->where('updated_at', '>', $lastConfirmedAt))
-            ->count();
+        // Cycle deliveries use the same snapshotted-fee approach so that
+        // a fee change mid-cycle doesn't rewrite what this cycle owes.
+        $cycleOrders = $deliveredOrders->when(
+            $lastConfirmedAt,
+            fn ($c) => $c->filter(fn ($o) => $o->updated_at > $lastConfirmedAt)
+        );
 
-        // What is owed for THIS cycle only (resets to 0 after confirmed payment)
-        $cycleOwed = $cycleDeliveries * $fee;
+        $cycleDeliveries = $cycleOrders->count();
+        $cycleOwed       = (float) $cycleOrders->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
 
         // ── Cooperation score (0–100) ────────────────────────────────────────
         // Delivery component (40 pts): delivered / accepted ratio
@@ -144,10 +153,10 @@ class PaymentController extends Controller
 
         return response()->json([
             // Balance — current cycle (resets after each confirmed payment)
-            'fee_per_delivery'      => $fee,
+            'commission_percent'    => PlatformSetting::getCommissionPercent(),
             'total_deliveries'      => $totalDeliveries,
             'cycle_deliveries'      => $cycleDeliveries,   // deliveries since last payment
-            'cycle_owed'            => $cycleOwed,          // fee for those deliveries (resets to 0)
+            'cycle_owed'            => $cycleOwed,          // commission for those deliveries (resets to 0)
             'total_owed'            => $totalOwed,          // all-time (for cooperation score)
             'total_confirmed_paid'  => $confirmedPaid,
             'total_pending_amount'  => $pendingAmount,
@@ -173,16 +182,23 @@ class PaymentController extends Controller
      */
     public function myBalance(Request $request): JsonResponse
     {
-        $user    = $request->user();
-        $service = app(DriverService::class);
-        $fee     = $service->effectiveFee($user);
+        $user = $request->user();
 
-        $deliveries = $user->ordersAsDriver()->where('status', 'delivered')->count();
-        $totalOwed  = $deliveries * $fee;
+        // Sum the snapshotted commission on each delivered order so historical
+        // totals stay stable even when the admin changes prices or the
+        // commission percent later.
+        $deliveredOrders = $user->ordersAsDriver()
+            ->where('status', 'delivered')
+            ->get(['id', 'platform_fee']);
+
+        $deliveries = $deliveredOrders->count();
+        $totalOwed  = (float) $deliveredOrders->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
         $totalPaid  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
 
         return response()->json([
-            'fee_per_delivery'    => $fee,
+            'commission_percent'  => PlatformSetting::getCommissionPercent(),
             'total_deliveries'    => $deliveries,
             'total_owed'          => $totalOwed,
             'total_paid'          => $totalPaid,

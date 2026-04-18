@@ -156,44 +156,54 @@ class AdminController extends Controller
     }
 
     /**
-     * Get the current global platform fee setting.
+     * Current global platform settings: delivery prices + commission percent.
      */
     public function getSettings(): JsonResponse
     {
-        return response()->json($this->adminService->getGlobalFee());
+        return response()->json($this->adminService->getPlatformSettings());
     }
 
     /**
-     * Update the global platform fee.
+     * Update global settings. Accepts either delivery_prices, commission_percent,
+     * or both in one call.
+     *
+     * Payload shape:
+     *   {
+     *     "delivery_prices": {"500": 50, "1000": 90, ...},   // optional
+     *     "commission_percent": 12.5                           // optional
+     *   }
      */
     public function updateSettings(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'platform_fee' => ['required', 'numeric', 'min:0', 'max:9999'],
+            'delivery_prices'    => ['sometimes', 'array'],
+            'delivery_prices.*'  => ['numeric', 'min:0', 'max:999999'],
+            'commission_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
         ]);
 
         try {
-            $result = $this->adminService->updateGlobalFee((float) $validated['platform_fee']);
-            return response()->json($result);
-        } catch (ValidationException $e) {
-            return response()->json(['message' => $e->getMessage(), 'errors' => $e->errors()], 422);
-        }
-    }
+            $response = [];
 
-    /**
-     * Set or clear a custom platform fee for a specific driver.
-     * Send { "fee": null } to reset to global fee.
-     */
-    public function setDriverFee(Request $request, User $user): JsonResponse
-    {
-        $validated = $request->validate([
-            'fee' => ['nullable', 'numeric', 'min:0', 'max:9999'],
-        ]);
+            if (array_key_exists('delivery_prices', $validated)) {
+                $response += $this->adminService->updateDeliveryPrices($validated['delivery_prices']);
+            }
 
-        try {
-            $fee    = isset($validated['fee']) ? (float) $validated['fee'] : null;
-            $result = $this->adminService->setDriverCustomFee($user, $fee);
-            return response()->json($result);
+            if (array_key_exists('commission_percent', $validated)) {
+                $response += $this->adminService->updateCommissionPercent(
+                    (float) $validated['commission_percent']
+                );
+            }
+
+            if ($response === []) {
+                return response()->json([
+                    'message' => 'Nothing to update. Provide delivery_prices and/or commission_percent.',
+                ], 422);
+            }
+
+            // Always return the full current settings so the admin UI stays in sync.
+            $response['settings'] = $this->adminService->getPlatformSettings();
+
+            return response()->json($response);
         } catch (ValidationException $e) {
             return response()->json(['message' => $e->getMessage(), 'errors' => $e->errors()], 422);
         }

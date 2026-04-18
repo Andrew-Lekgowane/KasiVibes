@@ -20,12 +20,16 @@ class Order extends Model
         'lat',
         'lng',
         'notes',
+        'platform_fee',
+        'price',
     ];
 
     protected $casts = [
         'lat'          => 'decimal:7',
         'lng'          => 'decimal:7',
         'scheduled_at' => 'datetime',
+        'platform_fee' => 'decimal:2',
+        'price'        => 'decimal:2',
     ];
 
     // Status constants

@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\OrderStatusLog;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
@@ -25,9 +27,25 @@ class OrderService
      */
     public function create(User $customer, array $data): Order
     {
+        // Look up the current global price for the requested volume and
+        // snapshot it onto the order so later price changes don't rewrite
+        // what this customer was quoted.
+        $qty   = (int) $data['quantity_liters'];
+        $price = PlatformSetting::getPriceFor($qty);
+
+        if ($price === null) {
+            $available = array_keys(PlatformSetting::getDeliveryPrices());
+            throw ValidationException::withMessages([
+                'quantity_liters' => [
+                    "No price is configured for {$qty} litres. Available sizes: "
+                        . implode(', ', $available) . ' litres.',
+                ],
+            ]);
+        }
+
         $order = Order::create([
             'customer_id'     => $customer->id,
-            'quantity_liters' => $data['quantity_liters'],
+            'quantity_liters' => $qty,
             'delivery_type'   => $data['delivery_type'],
             'scheduled_at'    => $data['scheduled_at'] ?? null,
             'status'          => Order::STATUS_PENDING,
@@ -35,11 +53,27 @@ class OrderService
             'lat'             => $data['lat'],
             'lng'             => $data['lng'],
             'notes'           => $data['notes'] ?? null,
+            'price'           => $price,
         ]);
 
         $this->logStatus($order, Order::STATUS_PENDING, $customer->id, 'Order created');
 
         return $order->load(['customer', 'statusLogs.changedBy']);
+    }
+
+    /**
+     * Current global price list for the customer-facing "how much will I pay"
+     * view. Safe for any authenticated role.
+     *
+     * @return array{prices: array<string,float>, tiers: int[], commission_percent: float}
+     */
+    public function getPublicPricing(): array
+    {
+        return [
+            'prices'             => PlatformSetting::getDeliveryPrices(),
+            'tiers'              => PlatformSetting::VOLUME_TIERS,
+            'commission_percent' => PlatformSetting::getCommissionPercent(),
+        ];
     }
 
     /**

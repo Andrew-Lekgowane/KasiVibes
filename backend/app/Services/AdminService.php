@@ -228,10 +228,21 @@ class AdminService
             throw ValidationException::withMessages(['order' => ['Cannot assign a driver to a completed or cancelled order.']]);
         }
 
-        $order->update([
+        // Calculate the admin commission for this order using the price that
+        // was snapshotted when the customer placed it. Only set it if not
+        // already locked in — reassignment won't silently bump the fee.
+        $price      = $order->price !== null ? (float) $order->price : 0.0;
+        $commission = PlatformSetting::commissionFor($price);
+
+        $updates = [
             'driver_id' => $driver->id,
             'status'    => Order::STATUS_ACCEPTED,
-        ]);
+        ];
+        if ($order->platform_fee === null) {
+            $updates['platform_fee'] = $commission;
+        }
+
+        $order->update($updates);
 
         $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Assigned by admin');
 
@@ -251,96 +262,105 @@ class AdminService
     }
 
     /**
-     * Current global platform fee setting.
+     * Full platform settings snapshot: global prices + commission percent.
+     * This is what the admin "Settings" / "Pricing" screen reads.
      */
-    public function getGlobalFee(): array
+    public function getPlatformSettings(): array
     {
         return [
-            'platform_fee' => PlatformSetting::getFee(),
+            'delivery_prices'     => PlatformSetting::getDeliveryPrices(),
+            'volume_tiers'        => PlatformSetting::VOLUME_TIERS,
+            'commission_percent'  => PlatformSetting::getCommissionPercent(),
         ];
     }
 
     /**
-     * Update the global platform fee.
+     * Update the global delivery price list. Keys must be litre quantities
+     * matching PlatformSetting::VOLUME_TIERS; all other keys are dropped.
      *
+     * @param  array<int|string, float|int|string> $prices
      * @throws ValidationException
      */
-    public function updateGlobalFee(float $fee): array
+    public function updateDeliveryPrices(array $prices): array
     {
-        if ($fee < 0) {
-            throw ValidationException::withMessages(['platform_fee' => ['Fee cannot be negative.']]);
-        }
-        PlatformSetting::setFee($fee);
-        return ['platform_fee' => $fee, 'message' => 'Global platform fee updated.'];
-    }
-
-    /**
-     * Set (or clear) a custom platform fee for a specific driver.
-     * Pass null to reset the driver back to the global fee.
-     *
-     * @throws ValidationException
-     */
-    public function setDriverCustomFee(User $driver, ?float $fee): array
-    {
-        $this->assertIsDriver($driver);
-
-        if ($fee !== null && $fee < 0) {
-            throw ValidationException::withMessages(['fee' => ['Fee cannot be negative.']]);
+        foreach ($prices as $k => $v) {
+            if (!is_numeric($v) || (float) $v < 0) {
+                throw ValidationException::withMessages([
+                    'delivery_prices' => ["Price for {$k} litres must be a non-negative number."],
+                ]);
+            }
         }
 
-        $driver->driverProfile->update(['custom_platform_fee' => $fee]);
-
-        $message = $fee === null
-            ? "Custom fee cleared — {$driver->name} now uses the global fee."
-            : "Custom fee of R{$fee} set for {$driver->name}.";
+        PlatformSetting::setDeliveryPrices($prices);
 
         return [
-            'message'         => $message,
-            'driver_id'       => $driver->id,
-            'custom_fee'      => $fee,
-            'effective_fee'   => $fee ?? PlatformSetting::getFee(),
+            'message'         => 'Global delivery prices updated.',
+            'delivery_prices' => PlatformSetting::getDeliveryPrices(),
+            'volume_tiers'    => PlatformSetting::VOLUME_TIERS,
         ];
     }
 
     /**
-     * All approved drivers with their delivery counts and platform fees owed.
-     * Each driver's effective fee = custom_platform_fee ?? global fee.
+     * Update the admin commission percent.
+     *
+     * @throws ValidationException
+     */
+    public function updateCommissionPercent(float $percent): array
+    {
+        if ($percent < 0 || $percent > 100) {
+            throw ValidationException::withMessages([
+                'commission_percent' => ['Commission percent must be between 0 and 100.'],
+            ]);
+        }
+        PlatformSetting::setCommissionPercent($percent);
+        return [
+            'commission_percent' => $percent,
+            'message'            => 'Admin commission percent updated.',
+        ];
+    }
+
+    /**
+     * All approved drivers with their delivery counts and platform commission
+     * owed. Commission owed per order is always the snapshot that was locked
+     * in at acceptance time — changes to prices or the commission percent
+     * never rewrite history.
      */
     public function getDriverFees(): array
     {
-        $globalFee = PlatformSetting::getFee();
-
         $drivers = User::with('driverProfile')
             ->where('role', User::ROLE_DRIVER)
             ->whereHas('driverProfile', fn($q) => $q->where('is_approved', true))
             ->orderBy('name')
             ->get();
 
-        $rows = $drivers->map(function (User $driver) use ($globalFee) {
-            $customFee    = $driver->driverProfile?->custom_platform_fee;
-            $effectiveFee = $customFee !== null ? (float) $customFee : $globalFee;
-
-            $deliveries = Order::where('driver_id', $driver->id)
+        $rows = $drivers->map(function (User $driver) {
+            $deliveredOrders = Order::where('driver_id', $driver->id)
                 ->where('status', Order::STATUS_DELIVERED)
-                ->count();
+                ->get(['id', 'platform_fee', 'price']);
+
+            $deliveries   = $deliveredOrders->count();
+            $totalFeeOwed = (float) $deliveredOrders->sum(
+                fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+            );
+            $totalGross   = (float) $deliveredOrders->sum(
+                fn ($o) => $o->price !== null ? (float) $o->price : 0.0
+            );
 
             return [
-                'driver_id'                 => $driver->id,
-                'name'                      => $driver->name,
-                'email'                     => $driver->email,
-                'phone'                     => $driver->phone,
-                'vehicle_plate'             => $driver->driverProfile?->vehicle_plate,
-                'total_deliveries'          => $deliveries,
-                'platform_fee_per_delivery' => $effectiveFee,
-                'has_custom_fee'            => $customFee !== null,
-                'custom_fee'                => $customFee !== null ? (float) $customFee : null,
-                'total_fee_owed'            => $deliveries * $effectiveFee,
+                'driver_id'            => $driver->id,
+                'name'                 => $driver->name,
+                'email'                => $driver->email,
+                'phone'                => $driver->phone,
+                'vehicle_plate'        => $driver->driverProfile?->vehicle_plate,
+                'total_deliveries'     => $deliveries,
+                'total_gross'          => $totalGross,
+                'total_fee_owed'       => $totalFeeOwed,
             ];
         })->sortByDesc('total_fee_owed')->values();
 
         return [
             'drivers'                   => $rows,
-            'global_fee'                => $globalFee,
+            'commission_percent'        => PlatformSetting::getCommissionPercent(),
             'total_outstanding'         => $rows->sum('total_fee_owed'),
         ];
     }

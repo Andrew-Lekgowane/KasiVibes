@@ -40,4 +40,13 @@ class OrderController extends Controller
             return response()->json(['message' => $e->getMessage()], 403);
         }
     }
+
+    /**
+     * Current global price list so the customer can see what they'd pay
+     * before placing an order. Available to any authenticated user.
+     */
+    public function pricing(): JsonResponse
+    {
+        return response()->json($this->orderService->getPublicPricing());
+    }
 }

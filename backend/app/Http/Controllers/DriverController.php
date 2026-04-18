@@ -47,21 +47,6 @@ class DriverController extends Controller
         }
     }
 
-    public function getPricing(Request $request): JsonResponse
-    {
-        return response()->json($this->driverService->getPricing($request->user()));
-    }
-
-    public function updatePricing(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'prices'   => ['required', 'array'],
-            'prices.*' => ['numeric', 'min:0', 'max:999999'],
-        ]);
-
-        return response()->json($this->driverService->updatePricing($request->user(), $validated['prices']));
-    }
-
     public function getEarnings(Request $request): JsonResponse
     {
         return response()->json($this->driverService->getEarnings($request->user()));
@@ -84,6 +69,22 @@ class DriverController extends Controller
                 $validated['status'],
                 $validated['note'] ?? null
             );
+
+            return response()->json($result);
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 422);
+        }
+    }
+
+    public function releaseOrder(Request $request, Order $order): JsonResponse
+    {
+        try {
+            $result = $this->driverService->releaseOrder($request->user(), $order);
 
             return response()->json($result);
         } catch (AuthorizationException $e) {
