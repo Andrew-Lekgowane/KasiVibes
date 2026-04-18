@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DriverPayment;
 use App\Models\Order;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -11,7 +12,10 @@ use Illuminate\Validation\ValidationException;
 
 class DriverService
 {
-    public function __construct(private readonly OrderService $orderService) {}
+    public function __construct(
+        private readonly OrderService $orderService,
+        private readonly DriverPolicyService $driverPolicy,
+    ) {}
 
     /**
      * Paginated list of all pending orders available for any driver to accept.
@@ -40,6 +44,13 @@ class DriverService
                 'order' => ['This order is no longer available.'],
             ]);
         }
+
+        // ── Progressive payment policy ──────────────────────────────────
+        // If the driver's outstanding balance has reached their minimum
+        // threshold (R100 for <5 payments, R200 thereafter) or they are
+        // otherwise blocked, they cannot take on new work until paid up.
+        // Logic lives entirely in DriverPolicyService — we just ask.
+        $this->driverPolicy->assertCanReceiveOrder($driver);
 
         $activeCount = Order::where('driver_id', $driver->id)
             ->whereIn('status', [Order::STATUS_ACCEPTED, Order::STATUS_IN_PROGRESS])
@@ -121,6 +132,13 @@ class DriverService
 
         $this->orderService->logStatus($order, $status, $driver->id, $note);
 
+        // When an order is delivered the platform_fee becomes something the
+        // driver owes — refresh the profile's outstanding_balance (and the
+        // policy-driven is_blocked flag) so the next assignment sees it.
+        if ($status === Order::STATUS_DELIVERED) {
+            $this->driverPolicy->recomputeDriverState($driver);
+        }
+
         return $order->load(['customer', 'statusLogs.changedBy']);
     }
 
@@ -182,6 +200,8 @@ class DriverService
         $totalDeliveries = $delivered->count();
 
         // Sum snapshotted commission amounts owed to admin for delivered orders.
+        // This is the GROSS commission across all deliveries — before any
+        // payments the driver has actually made.
         $platformFeeOwed = (float) $delivered->sum(
             fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
         );
@@ -190,6 +210,25 @@ class DriverService
         $totalEarnings = (float) $delivered->sum(
             fn ($o) => $o->price !== null ? (float) $o->price : 0.0
         );
+
+        // ── Sync with DriverPayment ─────────────────────────────────────────
+        // When the driver submits a payment and the admin approves it, the
+        // amount needs to show up on the earnings page too so the driver can
+        // see "yes, this has been paid and approved". We expose three extra
+        // numbers so the UI can render the status properly:
+        //
+        //   platform_fee_paid        — sum of admin-confirmed payments
+        //   platform_fee_pending     — sum of submissions still in review
+        //   platform_fee_outstanding — owed - paid (what's still actually due)
+        $platformFeePaid = (float) DriverPayment::where('driver_id', $driver->id)
+            ->where('status', 'confirmed')
+            ->sum('amount');
+
+        $platformFeePending = (float) DriverPayment::where('driver_id', $driver->id)
+            ->where('status', 'pending')
+            ->sum('amount');
+
+        $platformFeeOutstanding = max(0.0, round($platformFeeOwed - $platformFeePaid, 2));
 
         // Per-tier breakdown from the snapshotted prices (so fee/price
         // changes don't rewrite what the driver sees here either).
@@ -214,7 +253,13 @@ class DriverService
             'volume_tiers'              => PlatformSetting::VOLUME_TIERS,
             'commission_percent'        => PlatformSetting::getCommissionPercent(),
             'total_deliveries'          => $totalDeliveries,
+            // Commission split — lets the UI show owed vs paid vs outstanding.
             'platform_fee_owed'         => $platformFeeOwed,
+            'platform_fee_paid'         => $platformFeePaid,
+            'platform_fee_pending'      => $platformFeePending,
+            'platform_fee_outstanding'  => $platformFeeOutstanding,
+            // True when everything owed has been paid and approved.
+            'all_settled'               => $platformFeeOutstanding <= 0.0 && $platformFeeOwed > 0.0,
             'total_earnings'            => $totalEarnings,
             'net_earnings'              => max(0.0, $totalEarnings - $platformFeeOwed),
             'breakdown'                 => $breakdown,

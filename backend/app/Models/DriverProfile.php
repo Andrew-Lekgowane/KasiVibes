@@ -16,6 +16,12 @@ class DriverProfile extends Model
         'is_approved',
         'current_lat',
         'current_lng',
+        'is_suspended',
+        'suspension_reason',
+        // Progressive payment-enforcement fields. See DriverPolicyService.
+        'payment_count',
+        'outstanding_balance',
+        'is_blocked',
     ];
 
     protected $casts = [
@@ -23,6 +29,16 @@ class DriverProfile extends Model
         'current_lat'              => 'decimal:7',
         'current_lng'              => 'decimal:7',
         'vehicle_capacity_liters'  => 'integer',
+        'is_suspended'             => 'boolean',
+        'payment_count'            => 'integer',
+        'outstanding_balance'      => 'decimal:2',
+        'is_blocked'               => 'boolean',
+    ];
+
+    protected $attributes = [
+        'payment_count'       => 0,
+        'outstanding_balance' => 0,
+        'is_blocked'          => false,
     ];
 
     public function user()

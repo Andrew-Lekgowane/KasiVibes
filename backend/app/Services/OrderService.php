@@ -12,11 +12,19 @@ use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
+    public function __construct(
+        private readonly DriverPolicyService $driverPolicy,
+    ) {}
+
     /**
      * Create a new order for the given customer and log the initial status.
      *
+     * Supports multiple tanks of different sizes via the `items` array.
+     * Each item's price is looked up and snapshotted. The order-level
+     * `quantity_liters` and `price` hold the totals.
+     *
      * @param  array{
-     *   quantity_liters: int,
+     *   items: array<array{quantity_liters: int}>,
      *   delivery_type: string,
      *   scheduled_at?: string|null,
      *   address: string,
@@ -27,25 +35,36 @@ class OrderService
      */
     public function create(User $customer, array $data): Order
     {
-        // Look up the current global price for the requested volume and
-        // snapshot it onto the order so later price changes don't rewrite
-        // what this customer was quoted.
-        $qty   = (int) $data['quantity_liters'];
-        $price = PlatformSetting::getPriceFor($qty);
+        $rawItems = $data['items'];
+        $lineItems   = [];
+        $totalQty    = 0;
+        $totalPrice  = 0.0;
 
-        if ($price === null) {
-            $available = array_keys(PlatformSetting::getDeliveryPrices());
-            throw ValidationException::withMessages([
-                'quantity_liters' => [
-                    "No price is configured for {$qty} litres. Available sizes: "
-                        . implode(', ', $available) . ' litres.',
-                ],
-            ]);
+        foreach ($rawItems as $i => $item) {
+            $qty   = (int) $item['quantity_liters'];
+            $price = PlatformSetting::getPriceFor($qty);
+
+            if ($price === null) {
+                $available = array_keys(PlatformSetting::getDeliveryPrices());
+                throw ValidationException::withMessages([
+                    "items.{$i}.quantity_liters" => [
+                        "No price is configured for {$qty} litres. Available sizes: "
+                            . implode(', ', $available) . ' litres.',
+                    ],
+                ]);
+            }
+
+            $lineItems[] = [
+                'quantity_liters' => $qty,
+                'price'           => $price,
+            ];
+            $totalQty   += $qty;
+            $totalPrice += $price;
         }
 
         $order = Order::create([
             'customer_id'     => $customer->id,
-            'quantity_liters' => $qty,
+            'quantity_liters' => $totalQty,
             'delivery_type'   => $data['delivery_type'],
             'scheduled_at'    => $data['scheduled_at'] ?? null,
             'status'          => Order::STATUS_PENDING,
@@ -53,7 +72,8 @@ class OrderService
             'lat'             => $data['lat'],
             'lng'             => $data['lng'],
             'notes'           => $data['notes'] ?? null,
-            'price'           => $price,
+            'price'           => round($totalPrice, 2),
+            'items'           => $lineItems,
         ]);
 
         $this->logStatus($order, Order::STATUS_PENDING, $customer->id, 'Order created');
@@ -117,5 +137,62 @@ class OrderService
             'changed_by' => $changedById,
             'note'       => $note,
         ]);
+    }
+
+    /**
+     * Assign an order to a driver, enforcing the progressive payment policy.
+     *
+     * This is the canonical "how to call DriverPolicyService" example:
+     * any flow that hands an order to a driver (driver accepts / admin
+     * re-assigns / auto-dispatch) should go through this method so the
+     * payment-threshold check lives in exactly one place.
+     *
+     * @throws ValidationException  If the order can't be assigned or the
+     *                              driver is blocked by the payment policy.
+     */
+    public function assignToDriver(Order $order, User $driver, ?string $note = null): Order
+    {
+        // ── Policy gate: delegate to DriverPolicyService. ──────────────
+        // Keeps OrderService free of threshold numbers and balance logic.
+        $this->driverPolicy->assertCanReceiveOrder($driver);
+
+        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+            throw ValidationException::withMessages([
+                'order' => ['Cannot assign a driver to a completed or cancelled order.'],
+            ]);
+        }
+
+        $price      = $order->price !== null ? (float) $order->price : 0.0;
+        $commission = PlatformSetting::commissionFor($price);
+
+        $updates = [
+            'driver_id' => $driver->id,
+            'status'    => Order::STATUS_ACCEPTED,
+        ];
+        // Only snapshot the commission the first time so reassignments don't
+        // silently rewrite the fee the driver agreed to when taking the job.
+        if ($order->platform_fee === null) {
+            $updates['platform_fee'] = $commission;
+        }
+
+        $order->update($updates);
+
+        $this->logStatus(
+            $order,
+            Order::STATUS_ACCEPTED,
+            $driver->id,
+            $note ?? 'Order assigned to driver'
+        );
+
+        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+    }
+
+    /**
+     * Non-throwing variant — useful for "Show available orders" screens
+     * where we want to filter, not blow up.
+     */
+    public function driverCanBeAssigned(User $driver): bool
+    {
+        return $this->driverPolicy->canReceiveOrder($driver);
     }
 }

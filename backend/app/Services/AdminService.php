@@ -10,7 +10,10 @@ use Illuminate\Validation\ValidationException;
 
 class AdminService
 {
-    public function __construct(private readonly OrderService $orderService) {}
+    public function __construct(
+        private readonly OrderService $orderService,
+        private readonly DriverPolicyService $driverPolicy,
+    ) {}
 
     /**
      * Platform-wide snapshot statistics for the admin dashboard.
@@ -227,6 +230,12 @@ class AdminService
         if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED])) {
             throw ValidationException::withMessages(['order' => ['Cannot assign a driver to a completed or cancelled order.']]);
         }
+
+        // Progressive payment-policy gate — admins cannot bypass a blocked
+        // driver's payment threshold. If they need to force an assignment
+        // they must first clear the driver's balance (or toggle is_blocked
+        // on the profile).
+        $this->driverPolicy->assertCanReceiveOrder($driver);
 
         // Calculate the admin commission for this order using the price that
         // was snapshotted when the customer placed it. Only set it if not

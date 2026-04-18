@@ -6,6 +6,7 @@ use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\DriverController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\SupportController;
 
 /*
@@ -52,6 +53,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Earnings (pricing is global now — read via GET /pricing)
         Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);
+
+        // Payments — driver signals payment to admin
+        Route::post('/driver/payments',                 [PaymentController::class, 'store']);
+        Route::get('/driver/payments',                  [PaymentController::class, 'myPayments']);
+        Route::get('/driver/payments/stats',            [PaymentController::class, 'myStats']);
     });
 
     // ─── Admin ──────────────────────────────────────────────────────────────
@@ -91,6 +97,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Support tickets inbox
         Route::get('/support',                          [SupportController::class, 'index']);
+
+        // Driver payment submissions
+        Route::get('/payments',                         [PaymentController::class, 'index']);
+        Route::get('/payments/pending-count',           [PaymentController::class, 'pendingCount']);
+        Route::patch('/payments/{payment}/confirm',     [PaymentController::class, 'confirm']);
+        Route::patch('/payments/{payment}/reject',      [PaymentController::class, 'reject']);
+        Route::delete('/payments/{payment}',            [PaymentController::class, 'destroy']);
+
         Route::get('/support/open-count',               [SupportController::class, 'openCount']);
         Route::post('/support/{ticket}/reply',          [SupportController::class, 'reply']);
         Route::patch('/support/{ticket}/status',        [SupportController::class, 'updateStatus']);

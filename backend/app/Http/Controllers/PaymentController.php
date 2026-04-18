@@ -4,13 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
+use App\Services\DriverPolicyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class PaymentController extends Controller
 {
+    public function __construct(
+        private readonly DriverPolicyService $driverPolicy,
+    ) {}
+
     // ─── Driver ───────────────────────────────────────────────────────────────
 
     /**
@@ -24,6 +30,68 @@ class PaymentController extends Controller
             'proof'       => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,pdf'],
         ]);
 
+        $user = $request->user();
+
+        // ── Guard 1: Driver must actually owe something ─────────────────────
+        // Use all-time balance (total owed − total confirmed paid) so it
+        // always matches what the earnings page shows as "outstanding".
+        $deliveredOrders = $user->ordersAsDriver()
+            ->where('status', 'delivered')
+            ->get(['id', 'platform_fee', 'updated_at']);
+
+        $totalOwed = (float) $deliveredOrders->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
+
+        $confirmedPaid = (float) DriverPayment::where('driver_id', $user->id)
+            ->where('status', 'confirmed')
+            ->sum('amount');
+
+        $outstanding = max(0.0, round($totalOwed - $confirmedPaid, 2));
+
+        if ($outstanding <= 0) {
+            return response()->json([
+                'message' => 'You have no outstanding balance — nothing to submit.',
+                'errors'  => [
+                    'amount' => ['You do not owe the system anything right now.'],
+                ],
+            ], 422);
+        }
+
+        // ── Guard 2: Prevent submitting money that is already pending ───────
+        // Any pending (unreviewed) submissions should be subtracted from what
+        // the driver can still submit. This stops the same owed amount from
+        // being claimed twice while the admin is still reviewing.
+        $pendingAmount = (float) DriverPayment::where('driver_id', $user->id)
+            ->where('status', 'pending')
+            ->sum('amount');
+
+        $remainingToSubmit = max(0.0, $outstanding - $pendingAmount);
+
+        if ($remainingToSubmit <= 0) {
+            return response()->json([
+                'message' => 'You already have a pending submission covering your balance. Please wait for the admin to review it.',
+                'errors'  => [
+                    'amount' => ['A pending submission already covers what you owe. You cannot submit the same amount twice.'],
+                ],
+            ], 422);
+        }
+
+        // Allow a tiny tolerance for floating-point rounding (1 cent).
+        if ((float) $validated['amount'] > $remainingToSubmit + 0.01) {
+            return response()->json([
+                'message' => 'Amount exceeds what you still owe after pending submissions.',
+                'errors'  => [
+                    'amount' => [sprintf(
+                        'You can submit at most R %.2f (balance outstanding R %.2f minus pending R %.2f).',
+                        $remainingToSubmit,
+                        $outstanding,
+                        $pendingAmount
+                    )],
+                ],
+            ], 422);
+        }
+
         $proofPath = null;
         $proofType = null;
 
@@ -34,7 +102,7 @@ class PaymentController extends Controller
         }
 
         $payment = DriverPayment::create([
-            'driver_id'       => $request->user()->id,
+            'driver_id'       => $user->id,
             'amount'          => $validated['amount'],
             'driver_note'     => $validated['driver_note'] ?? null,
             'proof_file'      => $proofPath,
@@ -247,12 +315,31 @@ class PaymentController extends Controller
             'admin_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $payment->update([
-            'status'      => 'confirmed',
-            'admin_note'  => $validated['admin_note'] ?? null,
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => Carbon::now(),
-        ]);
+        // Wrap the whole flow in a DB transaction so that the payment update
+        // and the driver-profile recompute either both succeed or both roll
+        // back. Without this, an error in recompute (e.g. a missing migration)
+        // would leave the payment marked confirmed but the driver's balance
+        // stale.
+        DB::transaction(function () use ($payment, $request, $validated) {
+            $payment->update([
+                'status'      => 'confirmed',
+                'admin_note'  => $validated['admin_note'] ?? null,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => Carbon::now(),
+            ]);
+
+            // Re-sync the driver's payment_count / outstanding_balance /
+            // is_blocked on their profile now that a new payment has cleared.
+            // This is what keeps "Earnings" and "Payments" in sync — next
+            // time the driver loads either page, the commission-owed and
+            // the balance-outstanding numbers will reflect this payment.
+            // The service itself handles the case where the migration
+            // hasn't been applied yet (logs a warning instead of throwing).
+            $payment->loadMissing('driver');
+            if ($payment->driver) {
+                $this->driverPolicy->recomputeDriverState($payment->driver);
+            }
+        });
 
         return response()->json([
             'message' => 'Payment confirmed.',

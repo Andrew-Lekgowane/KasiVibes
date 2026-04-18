@@ -22,6 +22,7 @@ class Order extends Model
         'notes',
         'platform_fee',
         'price',
+        'items',
     ];
 
     protected $casts = [
@@ -30,6 +31,7 @@ class Order extends Model
         'scheduled_at' => 'datetime',
         'platform_fee' => 'decimal:2',
         'price'        => 'decimal:2',
+        'items'        => 'array',
     ];
 
     // Status constants
