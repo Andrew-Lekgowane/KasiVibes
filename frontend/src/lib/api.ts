@@ -5,6 +5,8 @@ import type {
   AuthResponse,
   CreateOrderPayload,
   DriverEarnings,
+  DriverPayment,
+  DriverPaymentStats,
   Feedback,
   FeedbackType,
   LoginPayload,
@@ -111,6 +113,16 @@ export const driverApi = {
 
   getEarnings: (): Promise<DriverEarnings> =>
     api.get<DriverEarnings>('/driver/earnings').then((r) => r.data),
+
+  // Payments
+  submitPayment: (data: FormData): Promise<{ message: string; payment: DriverPayment }> =>
+    api.post('/driver/payments', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+
+  myPayments: (page = 1): Promise<PaginatedResponse<DriverPayment>> =>
+    api.get<PaginatedResponse<DriverPayment>>('/driver/payments', { params: { page } }).then((r) => r.data),
+
+  paymentStats: (): Promise<DriverPaymentStats> =>
+    api.get<DriverPaymentStats>('/driver/payments/stats').then((r) => r.data),
 }
 
 // ─── Feedback (any role) ─────────────────────────────────────────────────────
@@ -190,6 +202,22 @@ export const adminApi = {
   // Platform fees
   driverFees: (): Promise<AdminDriverFees> =>
     api.get<AdminDriverFees>('/admin/drivers/fees').then((r) => r.data),
+
+  // Driver payment submissions
+  payments: (params?: { status?: string; page?: number }): Promise<PaginatedResponse<DriverPayment>> =>
+    api.get<PaginatedResponse<DriverPayment>>('/admin/payments', { params }).then((r) => r.data),
+
+  paymentsPendingCount: (): Promise<{ count: number }> =>
+    api.get<{ count: number }>('/admin/payments/pending-count').then((r) => r.data),
+
+  confirmPayment: (id: number, adminNote?: string): Promise<{ message: string; payment: DriverPayment }> =>
+    api.patch(`/admin/payments/${id}/confirm`, { admin_note: adminNote }).then((r) => r.data),
+
+  rejectPayment: (id: number, adminNote: string): Promise<{ message: string; payment: DriverPayment }> =>
+    api.patch(`/admin/payments/${id}/reject`, { admin_note: adminNote }).then((r) => r.data),
+
+  deletePayment: (id: number): Promise<MessageResponse> =>
+    api.delete<MessageResponse>(`/admin/payments/${id}`).then((r) => r.data),
 
   // Feedback inbox
   feedbacks: (params?: { type?: string; page?: number }): Promise<PaginatedResponse<Feedback>> =>

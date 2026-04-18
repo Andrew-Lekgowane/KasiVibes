@@ -30,7 +30,13 @@ export interface DriverEarnings {
   volume_tiers: number[]
   commission_percent: number
   total_deliveries: number
+  // Gross commission accrued across all delivered orders
   platform_fee_owed: number
+  // Sync with DriverPayment — optional because older API builds won't send them
+  platform_fee_paid?: number         // admin-confirmed payments
+  platform_fee_pending?: number      // submitted, awaiting admin review
+  platform_fee_outstanding?: number  // owed - paid (still payable)
+  all_settled?: boolean              // true when outstanding <= 0 and owed > 0
   total_earnings: number
   net_earnings: number
   breakdown: EarningsBreakdownRow[]
@@ -81,6 +87,11 @@ export interface OrderStatusLog {
   changedBy?: Pick<User, 'id' | 'name' | 'role'>
 }
 
+export interface OrderItem {
+  quantity_liters: number
+  price: number
+}
+
 export interface Order {
   readonly id: number
   customer_id: number
@@ -95,6 +106,7 @@ export interface Order {
   notes: string | null
   price: number | null
   platform_fee: number | null
+  items: OrderItem[] | null
   readonly created_at: string
   readonly updated_at: string
   customer?: User
@@ -127,7 +139,7 @@ export interface LoginPayload {
 }
 
 export interface CreateOrderPayload {
-  quantity_liters: number
+  items: Array<{ quantity_liters: number }>
   delivery_type: DeliveryType
   scheduled_at?: string
   address: string
@@ -189,6 +201,46 @@ export interface Feedback {
 
 export type SupportStatus   = 'open' | 'in_progress' | 'resolved' | 'closed'
 export type SupportPriority = 'low' | 'medium' | 'high'
+
+// ─── Driver payments ──────────────────────────────────────────────────────────
+
+export type PaymentStatus = 'pending' | 'confirmed' | 'rejected'
+
+export interface DriverPayment {
+  readonly id: number
+  driver_id: number
+  amount: number
+  status: PaymentStatus
+  proof_file: string | null
+  proof_file_type: string | null
+  driver_note: string | null
+  admin_note: string | null
+  reviewed_by: number | null
+  reviewed_at: string | null
+  readonly created_at: string
+  readonly updated_at: string
+  driver?: Pick<User, 'id' | 'name' | 'email'>
+}
+
+export interface DriverPaymentStats {
+  commission_percent: number
+  total_deliveries: number
+  cycle_deliveries: number
+  cycle_owed: number
+  total_owed: number
+  total_confirmed_paid: number
+  total_pending_amount: number
+  balance_outstanding: number
+  last_confirmed_at: string | null
+  confirmed_count: number
+  pending_count: number
+  rejected_count: number
+  total_submitted: number
+  cooperation_score: number
+  rating_label: string
+  rating_stars: number
+  latest_payment: DriverPayment | null
+}
 
 export interface SupportTicket {
   readonly id: number

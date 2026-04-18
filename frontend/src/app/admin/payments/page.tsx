@@ -49,7 +49,19 @@ function ReviewModal({
   onClose: () => void
   onDone: () => void
 }) {
-  const [note,   setNote]   = useState(payment.admin_note ?? '')
+  // Default thank-you message shown in the note field when approving a
+  // payment. Uses the driver's name so it feels personal. If there's already
+  // an admin_note on the record (edit-mode), keep that instead.
+  const driverName = payment.driver?.name?.trim() || 'driver'
+  const defaultConfirmNote =
+    `Thank you for your payment, ${driverName}! It has been received and confirmed.`
+
+  const initialNote =
+    payment.admin_note && payment.admin_note.trim().length > 0
+      ? payment.admin_note
+      : (mode === 'confirm' ? defaultConfirmNote : '')
+
+  const [note,   setNote]   = useState(initialNote)
   const [saving, setSaving] = useState(false)
 
   async function handleSave() {

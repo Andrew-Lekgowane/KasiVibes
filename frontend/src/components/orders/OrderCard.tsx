@@ -34,6 +34,9 @@ export function OrderCard({ order, actions, linkToDetail = false }: OrderCardPro
 
           <p className="text-sm text-gray-600 mb-1">
             <span className="font-medium">{order.quantity_liters.toLocaleString()} L</span>
+            {order.items && order.items.length > 1 && (
+              <span className="text-gray-400"> ({order.items.length} tanks: {order.items.map((it) => `${it.quantity_liters.toLocaleString()} L`).join(' + ')})</span>
+            )}
             {order.price != null && (
               <span className="text-green-700 font-semibold"> · R {Number(order.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             )}

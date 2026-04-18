@@ -136,7 +136,7 @@ export default function OrderDetailPage(): React.JSX.Element {
           <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Details</h3>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
             <div>
-              <dt className="text-gray-400">Quantity</dt>
+              <dt className="text-gray-400">Total Quantity</dt>
               <dd className="font-medium text-gray-800">{order.quantity_liters.toLocaleString()} L</dd>
             </div>
             <div>
@@ -145,6 +145,23 @@ export default function OrderDetailPage(): React.JSX.Element {
                 {order.delivery_type === 'asap' ? 'ASAP' : 'Scheduled'}
               </dd>
             </div>
+            {order.items && order.items.length > 1 && (
+              <div className="col-span-2">
+                <dt className="text-gray-400 mb-1">Tank Breakdown</dt>
+                <dd>
+                  <ul className="space-y-1">
+                    {order.items.map((item, i) => (
+                      <li key={i} className="flex justify-between text-sm bg-gray-50 rounded px-3 py-1.5">
+                        <span className="text-gray-700">Tank {i + 1}: {item.quantity_liters.toLocaleString()} L</span>
+                        <span className="font-medium text-green-700">
+                          R {Number(item.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
             {order.price != null && (
               <div>
                 <dt className="text-gray-400">Price</dt>

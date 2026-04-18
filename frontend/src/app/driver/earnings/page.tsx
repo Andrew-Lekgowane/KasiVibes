@@ -33,29 +33,74 @@ export default function DriverEarningsPage(): React.JSX.Element {
         {data && (
           <>
             {/* ── Platform fee — ALWAYS visible ── */}
-            <Card>
-              <div className="flex items-start gap-4">
-                <div className="p-3 rounded-xl bg-red-50 shrink-0">
-                  <svg className="h-6 w-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                      d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-red-500 mb-1">
-                    Platform Commission Owed
-                  </p>
-                  <p className="text-3xl font-bold text-gray-900">{fmt(data.platform_fee_owed)}</p>
-                  <p className="text-sm text-gray-500 mt-1">
-                    {data.total_deliveries} deliver{data.total_deliveries === 1 ? 'y' : 'ies'} ×{' '}
-                    {data.commission_percent}% commission
-                  </p>
-                  <p className="text-xs text-gray-400 mt-2">
-                    This amount is owed to the platform from your delivery earnings.
-                  </p>
-                </div>
-              </div>
-            </Card>
+            {(() => {
+              // Fallback for older API responses (before payment sync).
+              const paid        = data.platform_fee_paid        ?? 0
+              const pending     = data.platform_fee_pending     ?? 0
+              const outstanding = data.platform_fee_outstanding ?? data.platform_fee_owed
+              const allSettled  = data.all_settled ?? (data.platform_fee_owed > 0 && outstanding <= 0)
+
+              // The hero card shifts colour based on status:
+              //   all settled → green   | partly paid → amber   | nothing paid yet → red
+              const heroColor = allSettled
+                ? { bg: 'bg-green-50', text: 'text-green-600', bold: 'text-green-700' }
+                : paid > 0
+                  ? { bg: 'bg-amber-50', text: 'text-amber-600', bold: 'text-amber-700' }
+                  : { bg: 'bg-red-50',   text: 'text-red-500',   bold: 'text-red-700'   }
+
+              return (
+                <Card>
+                  <div className="flex items-start gap-4">
+                    <div className={`p-3 rounded-xl ${heroColor.bg} shrink-0`}>
+                      <svg className={`h-6 w-6 ${heroColor.text}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                      </svg>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs font-semibold uppercase tracking-wider mb-1 ${heroColor.text}`}>
+                        {allSettled ? 'Platform Commission — Paid & Approved' : 'Platform Commission Outstanding'}
+                      </p>
+                      <p className="text-3xl font-bold text-gray-900">{fmt(outstanding)}</p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        {data.total_deliveries} deliver{data.total_deliveries === 1 ? 'y' : 'ies'} ×{' '}
+                        {data.commission_percent}% commission
+                      </p>
+
+                      {/* Payment-sync summary — mirrors the Payments page so the
+                          driver always sees that confirmed submissions have
+                          actually reduced what they owe. */}
+                      <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                        <div className="rounded-lg bg-gray-50 border border-gray-100 px-2 py-1.5">
+                          <p className="text-gray-400">Gross owed</p>
+                          <p className="font-semibold text-gray-700">{fmt(data.platform_fee_owed)}</p>
+                        </div>
+                        <div className="rounded-lg bg-green-50 border border-green-100 px-2 py-1.5">
+                          <p className="text-green-600">Paid &amp; approved</p>
+                          <p className="font-semibold text-green-700">{fmt(paid)}</p>
+                        </div>
+                        <div className="rounded-lg bg-yellow-50 border border-yellow-100 px-2 py-1.5">
+                          <p className="text-yellow-700">Pending review</p>
+                          <p className="font-semibold text-yellow-800">{fmt(pending)}</p>
+                        </div>
+                      </div>
+
+                      {allSettled ? (
+                        <p className="text-xs text-green-600 mt-2 font-medium">
+                          You&apos;re all caught up — every rand owed has been paid and approved by the admin.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-gray-400 mt-2">
+                          {pending > 0
+                            ? `You have ${fmt(pending)} awaiting admin review — it will be deducted once approved.`
+                            : 'This amount is owed to the platform from your delivery earnings.'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              )
+            })()}
 
             {/* ── Stats row ── */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -134,6 +179,31 @@ export default function DriverEarningsPage(): React.JSX.Element {
                     <span className="text-sm text-red-500">Platform commission ({data.commission_percent}%)</span>
                     <span className="text-sm font-semibold text-red-500">
                       − {fmt(data.platform_fee_owed)}
+                    </span>
+                  </div>
+                  {/* Commission ↔ Payments sync lines — these come from the
+                      DriverPayment table so the driver can see that admin-
+                      approved payments have actually reduced their owed total. */}
+                  {(data.platform_fee_paid ?? 0) > 0 && (
+                    <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
+                      <span className="text-sm text-green-700">Paid &amp; approved by admin</span>
+                      <span className="text-sm font-semibold text-green-700">
+                        + {fmt(data.platform_fee_paid ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                  {(data.platform_fee_pending ?? 0) > 0 && (
+                    <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
+                      <span className="text-sm text-yellow-700">Pending admin review</span>
+                      <span className="text-sm font-semibold text-yellow-700">
+                        {fmt(data.platform_fee_pending ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
+                    <span className="text-sm text-gray-700">Still outstanding to platform</span>
+                    <span className="text-sm font-semibold text-gray-900">
+                      {fmt(data.platform_fee_outstanding ?? data.platform_fee_owed)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-5 py-3.5 bg-green-50 rounded-b-xl">
