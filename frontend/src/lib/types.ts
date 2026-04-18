@@ -14,16 +14,9 @@ export interface DriverProfile {
   is_approved: boolean
   current_lat: number | null
   current_lng: number | null
-  /** Optional: driver-set price per volume tier. Keys are litre amounts as strings e.g. "1000" */
-  delivery_prices: Record<string, number> | null
 }
 
 // ─── Pricing & Earnings ───────────────────────────────────────────────────────
-
-export interface DriverPricing {
-  prices: Record<string, number>
-  volume_tiers: number[]
-}
 
 export interface EarningsBreakdownRow {
   quantity: number
@@ -33,16 +26,13 @@ export interface EarningsBreakdownRow {
 }
 
 export interface DriverEarnings {
-  has_pricing: boolean
   prices: Record<string, number>
   volume_tiers: number[]
+  commission_percent: number
   total_deliveries: number
-  platform_fee_per_delivery: number
   platform_fee_owed: number
-  /** null when driver has no pricing set */
-  total_earnings: number | null
-  /** null when driver has no pricing set */
-  net_earnings: number | null
+  total_earnings: number
+  net_earnings: number
   breakdown: EarningsBreakdownRow[]
 }
 
@@ -53,22 +43,20 @@ export interface DriverFeeRow {
   phone: string
   vehicle_plate: string
   total_deliveries: number
-  /** Effective fee = custom_fee ?? global_fee */
-  platform_fee_per_delivery: number
-  has_custom_fee: boolean
-  /** null means driver uses global fee */
-  custom_fee: number | null
+  total_gross: number
   total_fee_owed: number
 }
 
 export interface AdminDriverFees {
   drivers: DriverFeeRow[]
-  global_fee: number
+  commission_percent: number
   total_outstanding: number
 }
 
 export interface PlatformSettings {
-  platform_fee: number
+  delivery_prices: Record<string, number>
+  volume_tiers: number[]
+  commission_percent: number
 }
 
 export interface User {
@@ -105,11 +93,19 @@ export interface Order {
   lat: number
   lng: number
   notes: string | null
+  price: number | null
+  platform_fee: number | null
   readonly created_at: string
   readonly updated_at: string
   customer?: User
   driver?: User & { driver_profile?: DriverProfile }
   status_logs?: OrderStatusLog[]
+}
+
+export interface PublicPricing {
+  prices: Record<string, number>
+  tiers: number[]
+  commission_percent: number
 }
 
 // ─── API request payloads ────────────────────────────────────────────────────

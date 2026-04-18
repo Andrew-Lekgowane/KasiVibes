@@ -5,7 +5,6 @@ import type {
   AuthResponse,
   CreateOrderPayload,
   DriverEarnings,
-  DriverPricing,
   Feedback,
   FeedbackType,
   LoginPayload,
@@ -14,6 +13,7 @@ import type {
   OrderStatus,
   PaginatedResponse,
   PlatformSettings,
+  PublicPricing,
   RegisterPayload,
   SupportPriority,
   SupportTicket,
@@ -74,6 +74,9 @@ export const authApi = {
 // ─── Customer — Orders ───────────────────────────────────────────────────────
 
 export const orderApi = {
+  pricing: (): Promise<PublicPricing> =>
+    api.get<PublicPricing>('/pricing').then((r) => r.data),
+
   create: (data: CreateOrderPayload): Promise<Order> =>
     api.post<Order>('/orders', data).then((r) => r.data),
 
@@ -100,14 +103,11 @@ export const driverApi = {
   acceptOrder: (orderId: number): Promise<Order> =>
     api.post<Order>(`/driver/orders/${orderId}/accept`).then((r) => r.data),
 
+  releaseOrder: (orderId: number): Promise<Order> =>
+    api.post<Order>(`/driver/orders/${orderId}/release`).then((r) => r.data),
+
   updateStatus: (orderId: number, payload: UpdateOrderStatusPayload): Promise<Order> =>
     api.patch<Order>(`/driver/orders/${orderId}/status`, payload).then((r) => r.data),
-
-  getPricing: (): Promise<DriverPricing> =>
-    api.get<DriverPricing>('/driver/pricing').then((r) => r.data),
-
-  updatePricing: (prices: Record<string, number>): Promise<DriverPricing & { message: string }> =>
-    api.put('/driver/pricing', { prices }).then((r) => r.data),
 
   getEarnings: (): Promise<DriverEarnings> =>
     api.get<DriverEarnings>('/driver/earnings').then((r) => r.data),
@@ -204,15 +204,12 @@ export const adminApi = {
   deleteFeedback: (id: number): Promise<MessageResponse> =>
     api.delete<MessageResponse>(`/admin/feedback/${id}`).then((r) => r.data),
 
-  setDriverFee: (driverId: number, fee: number | null): Promise<{ message: string; effective_fee: number }> =>
-    api.patch(`/admin/drivers/${driverId}/fee`, { fee }).then((r) => r.data),
-
   // Platform settings
   getSettings: (): Promise<PlatformSettings> =>
     api.get<PlatformSettings>('/admin/settings').then((r) => r.data),
 
-  updateSettings: (platformFee: number): Promise<PlatformSettings & { message: string }> =>
-    api.patch('/admin/settings', { platform_fee: platformFee }).then((r) => r.data),
+  updateSettings: (payload: { commission_percent?: number; delivery_prices?: Record<string, number> }): Promise<PlatformSettings & { message: string }> =>
+    api.patch('/admin/settings', payload).then((r) => r.data),
 
   // Support inbox
   supportTickets: (params?: { status?: string; priority?: string; page?: number }): Promise<PaginatedResponse<SupportTicket>> =>

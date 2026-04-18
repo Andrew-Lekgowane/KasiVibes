@@ -15,12 +15,13 @@ import toast from 'react-hot-toast'
 
 type PendingAction =
   | { type: 'accept';    orderId: number }
+  | { type: 'release';   orderId: number }
   | { type: 'start';     orderId: number }
   | { type: 'delivered'; orderId: number }
   | null
 
 const ACTION_CONFIG: Record<
-  'accept' | 'start' | 'delivered',
+  'accept' | 'release' | 'start' | 'delivered',
   { title: string; message: string; confirmLabel: string; variant: 'primary' | 'danger' }
 > = {
   accept: {
@@ -28,6 +29,12 @@ const ACTION_CONFIG: Record<
     message:      'You will be responsible for delivering this order. Make sure you can fulfil it before accepting.',
     confirmLabel: 'Yes, Accept',
     variant:      'primary',
+  },
+  release: {
+    title:        'Release this order?',
+    message:      'The order will go back to the available pool and other drivers will be able to accept it.',
+    confirmLabel: 'Yes, Release',
+    variant:      'danger',
   },
   start: {
     title:        'Start delivery?',
@@ -68,6 +75,11 @@ export default function DriverDashboard(): React.JSX.Element {
       if (pending.type === 'accept') {
         await driverApi.acceptOrder(pending.orderId)
         toast.success('Order accepted!')
+        refreshAvailable()
+        refreshMine()
+      } else if (pending.type === 'release') {
+        await driverApi.releaseOrder(pending.orderId)
+        toast.success('Order released back to available pool.')
         refreshAvailable()
         refreshMine()
       } else {
@@ -120,13 +132,22 @@ export default function DriverDashboard(): React.JSX.Element {
                   actions={
                     <>
                       {order.status === 'accepted' && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => request({ type: 'start', orderId: order.id })}
-                        >
-                          Start Delivery
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => request({ type: 'start', orderId: order.id })}
+                          >
+                            Start Delivery
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => request({ type: 'release', orderId: order.id })}
+                          >
+                            Release Order
+                          </Button>
+                        </>
                       )}
                       {order.status === 'in_progress' && (
                         <Button

@@ -12,7 +12,7 @@ import { driverApi, getErrorMessage } from '@/lib/api'
 import type { OrderStatus } from '@/lib/types'
 import toast from 'react-hot-toast'
 
-type PendingAction = { orderId: number; status: 'in_progress' | 'delivered' } | null
+type PendingAction = { orderId: number; action: 'in_progress' | 'delivered' | 'release' } | null
 
 export default function DriverMyOrdersPage(): React.JSX.Element {
   const { data, loading, refresh } = useDriverOrders()
@@ -28,8 +28,13 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
     if (!pending) return
     setActioning(true)
     try {
-      await driverApi.updateStatus(pending.orderId, { status: pending.status })
-      toast.success(pending.status === 'in_progress' ? 'Delivery started!' : 'Order marked as delivered!')
+      if (pending.action === 'release') {
+        await driverApi.releaseOrder(pending.orderId)
+        toast.success('Order released back to available pool.')
+      } else {
+        await driverApi.updateStatus(pending.orderId, { status: pending.action })
+        toast.success(pending.action === 'in_progress' ? 'Delivery started!' : 'Order marked as delivered!')
+      }
       setPending(null)
       refresh()
     } catch (err) {
@@ -42,20 +47,29 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
   function renderActions(orderId: number, status: OrderStatus): React.ReactNode {
     if (status === 'accepted') {
       return (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => setPending({ orderId, status: 'in_progress' })}
-        >
-          Start Delivery
-        </Button>
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPending({ orderId, action: 'in_progress' })}
+          >
+            Start Delivery
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPending({ orderId, action: 'release' })}
+          >
+            Release Order
+          </Button>
+        </div>
       )
     }
     if (status === 'in_progress') {
       return (
         <Button
           size="sm"
-          onClick={() => setPending({ orderId, status: 'delivered' })}
+          onClick={() => setPending({ orderId, action: 'delivered' })}
         >
           Mark Delivered
         </Button>
@@ -121,13 +135,28 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
 
       <ConfirmModal
         open={pending !== null}
-        title={pending?.status === 'delivered' ? 'Mark as delivered?' : 'Start delivery?'}
-        message={
-          pending?.status === 'delivered'
-            ? 'Only confirm once the customer has physically received the water. This cannot be undone.'
-            : 'This will notify the customer that you are on your way.'
+        title={
+          pending?.action === 'release'
+            ? 'Release this order?'
+            : pending?.action === 'delivered'
+              ? 'Mark as delivered?'
+              : 'Start delivery?'
         }
-        confirmLabel={pending?.status === 'delivered' ? 'Yes, Delivered' : 'Yes, Start'}
+        message={
+          pending?.action === 'release'
+            ? 'The order will go back to the available pool and other drivers will be able to accept it.'
+            : pending?.action === 'delivered'
+              ? 'Only confirm once the customer has physically received the water. This cannot be undone.'
+              : 'This will notify the customer that you are on your way.'
+        }
+        confirmLabel={
+          pending?.action === 'release'
+            ? 'Yes, Release'
+            : pending?.action === 'delivered'
+              ? 'Yes, Delivered'
+              : 'Yes, Start'
+        }
+        variant={pending?.action === 'release' ? 'danger' : 'primary'}
         loading={actioning}
         onConfirm={() => void confirmAction()}
         onCancel={() => setPending(null)}

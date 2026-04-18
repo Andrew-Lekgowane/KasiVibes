@@ -1,16 +1,14 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { Card, StatCard, EmptyState } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
+import { Card, StatCard } from '@/components/ui/Card'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { DriverEarnings } from '@/lib/types'
 
 function fmt(amount: number) {
-  return `R ${amount.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `R ${(amount ?? 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export default function DriverEarningsPage(): React.JSX.Element {
@@ -45,15 +43,15 @@ export default function DriverEarningsPage(): React.JSX.Element {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-wider text-red-500 mb-1">
-                    Platform Fee Owed
+                    Platform Commission Owed
                   </p>
                   <p className="text-3xl font-bold text-gray-900">{fmt(data.platform_fee_owed)}</p>
                   <p className="text-sm text-gray-500 mt-1">
                     {data.total_deliveries} deliver{data.total_deliveries === 1 ? 'y' : 'ies'} ×{' '}
-                    {fmt(data.platform_fee_per_delivery)} per delivery
+                    {data.commission_percent}% commission
                   </p>
                   <p className="text-xs text-gray-400 mt-2">
-                    This amount is owed to WaterDrop for use of the platform.
+                    This amount is owed to the platform from your delivery earnings.
                   </p>
                 </div>
               </div>
@@ -74,7 +72,7 @@ export default function DriverEarningsPage(): React.JSX.Element {
               />
               <StatCard
                 label="Gross Earnings"
-                value={data.has_pricing ? fmt(data.total_earnings ?? 0) : '—'}
+                value={fmt(data.total_earnings)}
                 color="green"
                 icon={
                   <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -84,9 +82,9 @@ export default function DriverEarningsPage(): React.JSX.Element {
                 }
               />
               <StatCard
-                label="Net (after platform fee)"
-                value={data.has_pricing ? fmt(data.net_earnings ?? 0) : '—'}
-                color={data.has_pricing && (data.net_earnings ?? 0) >= 0 ? 'green' : 'red'}
+                label="Net (after commission)"
+                value={fmt(data.net_earnings)}
+                color={data.net_earnings >= 0 ? 'green' : 'red'}
                 icon={
                   <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -96,80 +94,57 @@ export default function DriverEarningsPage(): React.JSX.Element {
               />
             </div>
 
-            {/* ── Earnings breakdown — only if pricing is set ── */}
-            {data.has_pricing ? (
-              <Card padding={false}>
-                <div className="px-5 pt-5 pb-3 border-b border-gray-100">
-                  <h3 className="font-semibold text-gray-800">Earnings Breakdown by Volume</h3>
-                  <p className="text-sm text-gray-400 mt-0.5">Based on your configured prices</p>
-                </div>
-
-                {data.breakdown.length === 0 ? (
-                  <div className="px-5 py-8 text-center text-gray-400 text-sm">
-                    No delivered orders yet.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-gray-50">
-                    {data.breakdown.map((row) => (
-                      <div key={row.quantity} className="flex items-center justify-between px-5 py-3">
-                        <div>
-                          <p className="text-sm font-medium text-gray-800">
-                            {row.quantity.toLocaleString()} L
-                          </p>
-                          <p className="text-xs text-gray-400">
-                            {row.count} order{row.count !== 1 ? 's' : ''} × {fmt(row.unit_price)}
-                          </p>
-                        </div>
-                        <span className="text-sm font-semibold text-green-700">
-                          {fmt(row.subtotal)}
-                        </span>
-                      </div>
-                    ))}
-
-                    {/* Total row */}
-                    <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
-                      <span className="text-sm font-semibold text-gray-700">Total Gross</span>
-                      <span className="text-sm font-bold text-gray-900">
-                        {fmt(data.total_earnings ?? 0)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
-                      <span className="text-sm text-red-500">Platform fee ({data.total_deliveries} × {fmt(data.platform_fee_per_delivery)})</span>
-                      <span className="text-sm font-semibold text-red-500">
-                        − {fmt(data.platform_fee_owed)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between px-5 py-3.5 bg-green-50 rounded-b-xl">
-                      <span className="text-sm font-bold text-green-800">Net Earnings</span>
-                      <span className="text-base font-bold text-green-700">
-                        {fmt(data.net_earnings ?? 0)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </Card>
-            ) : (
-              /* No pricing set — nudge to configure */
-              <EmptyState
-                emoji="💰"
-                title="Set your delivery prices to track earnings"
-                description="Your platform fee is always tracked. Add pricing to also see your gross and net earnings per volume tier."
-                action={
-                  <Link href="/driver/pricing">
-                    <Button>Configure Prices</Button>
-                  </Link>
-                }
-              />
-            )}
-
-            {/* Configure / edit pricing shortcut */}
-            {data.has_pricing && (
-              <div className="flex justify-end">
-                <Link href="/driver/pricing">
-                  <Button variant="secondary" size="sm">Edit Prices</Button>
-                </Link>
+            {/* ── Earnings breakdown ── */}
+            <Card padding={false}>
+              <div className="px-5 pt-5 pb-3 border-b border-gray-100">
+                <h3 className="font-semibold text-gray-800">Earnings Breakdown by Volume</h3>
+                <p className="text-sm text-gray-400 mt-0.5">Based on delivered orders</p>
               </div>
-            )}
+
+              {data.breakdown.length === 0 ? (
+                <div className="px-5 py-8 text-center text-gray-400 text-sm">
+                  No delivered orders yet.
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-50">
+                  {data.breakdown.map((row) => (
+                    <div key={row.quantity} className="flex items-center justify-between px-5 py-3">
+                      <div>
+                        <p className="text-sm font-medium text-gray-800">
+                          {row.quantity.toLocaleString()} L
+                        </p>
+                        <p className="text-xs text-gray-400">
+                          {row.count} order{row.count !== 1 ? 's' : ''} × {fmt(row.unit_price)}
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold text-green-700">
+                        {fmt(row.subtotal)}
+                      </span>
+                    </div>
+                  ))}
+
+                  {/* Total row */}
+                  <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
+                    <span className="text-sm font-semibold text-gray-700">Total Gross</span>
+                    <span className="text-sm font-bold text-gray-900">
+                      {fmt(data.total_earnings)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-5 py-3 bg-gray-50">
+                    <span className="text-sm text-red-500">Platform commission ({data.commission_percent}%)</span>
+                    <span className="text-sm font-semibold text-red-500">
+                      − {fmt(data.platform_fee_owed)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-5 py-3.5 bg-green-50 rounded-b-xl">
+                    <span className="text-sm font-bold text-green-800">Net Earnings</span>
+                    <span className="text-base font-bold text-green-700">
+                      {fmt(data.net_earnings)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </Card>
           </>
         )}
       </div>

@@ -145,6 +145,14 @@ export default function OrderDetailPage(): React.JSX.Element {
                 {order.delivery_type === 'asap' ? 'ASAP' : 'Scheduled'}
               </dd>
             </div>
+            {order.price != null && (
+              <div>
+                <dt className="text-gray-400">Price</dt>
+                <dd className="font-bold text-green-700">
+                  R {Number(order.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </dd>
+              </div>
+            )}
             {order.scheduled_at && (
               <div className="col-span-2">
                 <dt className="text-gray-400">Scheduled For</dt>

@@ -34,6 +34,9 @@ export function OrderCard({ order, actions, linkToDetail = false }: OrderCardPro
 
           <p className="text-sm text-gray-600 mb-1">
             <span className="font-medium">{order.quantity_liters.toLocaleString()} L</span>
+            {order.price != null && (
+              <span className="text-green-700 font-semibold"> · R {Number(order.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            )}
             {' · '}
             <span className="capitalize">{order.delivery_type === 'asap' ? 'ASAP' : 'Scheduled'}</span>
             {order.scheduled_at && (
