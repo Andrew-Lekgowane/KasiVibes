@@ -1,0 +1,95 @@
+== Laravel diagnose ==
+Date: Tue Apr 21 20:14:08 SAST 2026
+PWD:  /Users/lekgowanek/Projects/supplyservices/backend
+
+== PHP / Composer ==
+PHP 8.4.18 (cli) (built: Feb 10 2026 17:48:03) (NTS)
+Composer version 2.9.5 2026-01-29 11:40:53
+PHP version 8.4.18 (/opt/homebrew/Cellar/php@8.4/8.4.18/bin/php)
+Run the "diagnose" command to get more detailed diagnostics output.
+
+== Laravel version ==
+Laravel Framework 11.51.0
+
+== composer.json framework constraint ==
+7:        "laravel/framework": "^11.0",
+
+== Key scaffold files ==
+[OK] bootstrap/app.php
+[OK] bootstrap/providers.php
+[MISSING] config/app.php
+[MISSING] routes/web.php
+
+== bootstrap/app.php signature check ==
+[OK] Laravel 11+ style bootstrap/app.php
+
+== resources/views + storage writable dirs ==
+[OK] resources/views exists
+[OK] storage/framework/views exists
+[OK] bootstrap/cache exists
+
+== Try safe clears ==
+
+   INFO  Configuration cache cleared successfully.  
+
+
+   INFO  Application cache cleared successfully.  
+
+
+   INFO  Compiled views cleared successfully.  
+
+
+   INFO  Clearing cached bootstrap files.  
+
+  cache ......................................................... 12.00ms DONE
+  compiled ....................................................... 0.70ms DONE
+  config ......................................................... 0.31ms DONE
+  events ......................................................... 0.29ms DONE
+  routes ......................................................... 0.28ms DONE
+  views .......................................................... 2.54ms DONE
+
+
+  Environment ................................................................  
+  Application Name ........................................ Water Delivery API  
+  Laravel Version .................................................... 11.51.0  
+  PHP Version ......................................................... 8.4.18  
+  Composer Version ..................................................... 2.9.5  
+  Environment .......................................................... local  
+  Debug Mode ......................................................... ENABLED  
+  URL ......................................................... localhost:8000  
+  Maintenance Mode ....................................................... OFF  
+  Timezone ............................................................... UTC  
+  Locale .................................................................. en  
+
+  Cache ......................................................................  
+  Config .......................................................... NOT CACHED  
+  Events .......................................................... NOT CACHED  
+  Routes .......................................................... NOT CACHED  
+  Views ........................................................... NOT CACHED  
+
+  Drivers ....................................................................  
+  Broadcasting ........................................................... log  
+  Cache ............................................................. database  
+  Database ............................................................. mysql  
+  Logs ........................................................ stack / single  
+  Mail ................................................................... log  
+  Queue ............................................................. database  
+  Session ........................................................... database  
+
+
+== Railway start config check ==
+--- railway.json ---
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS"
+  },
+  "deploy": {
+    "preDeployCommand": "php artisan migrate --force && php artisan config:cache && php artisan route:cache",
+    "startCommand": "php -S 0.0.0.0:${PORT:-8080} -t public",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10
+  }
+}
+
+== Done ==
