@@ -4,8 +4,7 @@
     "builder": "NIXPACKS"
   },
   "deploy": {
-    "preDeployCommand": "php artisan migrate --force && php artisan config:cache && php artisan route:cache",
-    "startCommand": "php -S 0.0.0.0:${PORT:-8080} -t public",
+    "preDeployCommand": "mkdir -p storage/framework/{views,cache,sessions} storage/logs && php artisan optimize:clear && php artisan migrate --force && php artisan config:cache && php artisan route:cache",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10
   }
