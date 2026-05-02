@@ -29,7 +29,11 @@
     "scripts": {
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi"
+            "@php artisan package:discover --ansi",
+            "@php -r \"@mkdir('bootstrap/cache', 0777, true);\"",
+            "@php -r \"@mkdir('storage/framework/cache', 0777, true);\"",
+            "@php -r \"@mkdir('storage/framework/sessions', 0777, true);\"",
+            "@php -r \"@mkdir('storage/framework/views', 0777, true);\""
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
@@ -39,30 +43,25 @@
         ],
         "post-create-project-cmd": [
             "@php artisan key:generate --ansi"
-        ], 
-        "post-install-cmd": [
-        "mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views"
         ]
-
     },
     "extra": {
         "laravel": {
             "dont-discover": []
         }
     },
-
-   "config": {
-    "platform": {
-        "php": "8.2.0"
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
     },
-    "optimize-autoloader": true,
-    "preferred-install": "dist",
-    "sort-packages": true,
-    "allow-plugins": {
-        "pestphp/pest-plugin": true,
-        "php-http/discovery": true
-    }
-},
     "minimum-stability": "stable",
     "prefer-stable": true
 }
