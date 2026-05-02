@@ -19,6 +19,13 @@ use App\Http\Controllers\SupportController;
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login',    [AuthController::class, 'login']);
 
+Route::get('/ping', function () {
+    return response()->json([
+        'status' => 'ok',
+        'message' => 'system alive'
+    ]);
+});
+
 // Authenticated routes
 Route::middleware('auth:sanctum')->group(function () {
 
