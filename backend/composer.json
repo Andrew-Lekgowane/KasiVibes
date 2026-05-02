@@ -40,6 +40,7 @@
             "@php -r \"is_dir('storage/framework/views') || mkdir('storage/framework/views', 0755, true);\""
         ],
         "post-autoload-dump": [
+            "@php -r \"is_dir('bootstrap/cache') || mkdir('bootstrap/cache', 0755, true);\"",
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
         ],
