@@ -17,6 +17,9 @@ class User extends Authenticatable
         'password',
         'phone',
         'role',
+        'default_latitude',
+        'default_longitude',
+        'saved_locations',
     ];
 
     protected $hidden = [
@@ -27,6 +30,9 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password'          => 'hashed',
+        'default_latitude'  => 'decimal:7',
+        'default_longitude' => 'decimal:7',
+        'saved_locations'   => 'array',
     ];
 
     // Role constants

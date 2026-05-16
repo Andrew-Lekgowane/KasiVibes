@@ -21,9 +21,10 @@ class CreateOrderRequest extends FormRequest
             'items.*.quantity_liters'  => ['required', 'integer', Rule::in(PlatformSetting::VOLUME_TIERS)],
             'delivery_type'   => ['required', Rule::in(['asap', 'scheduled'])],
             'scheduled_at'    => ['required_if:delivery_type,scheduled', 'nullable', 'date', 'after:now'],
-            'address'         => ['required', 'string', 'max:500'],
-            'lat'             => ['required', 'numeric', 'between:-90,90'],
-            'lng'             => ['required', 'numeric', 'between:-180,180'],
+            'address'         => ['nullable', 'string', 'max:500'],
+            'lat'             => ['nullable', 'numeric', 'between:-90,90'],
+            'lng'             => ['nullable', 'numeric', 'between:-180,180'],
+            'save_location'   => ['nullable', 'boolean'],
             'notes'           => ['nullable', 'string', 'max:1000'],
         ];
     }

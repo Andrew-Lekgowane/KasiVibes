@@ -28,8 +28,9 @@ class OrderService
      *   delivery_type: string,
      *   scheduled_at?: string|null,
      *   address: string,
-     *   lat: float,
-     *   lng: float,
+     *   lat?: float|null,
+     *   lng?: float|null,
+     *   save_location?: bool|null,
      *   notes?: string|null
      * } $data
      */
@@ -68,13 +69,20 @@ class OrderService
             'delivery_type'   => $data['delivery_type'],
             'scheduled_at'    => $data['scheduled_at'] ?? null,
             'status'          => Order::STATUS_PENDING,
-            'address'         => $data['address'],
-            'lat'             => $data['lat'],
-            'lng'             => $data['lng'],
+            'address'         => $data['address'] ?? null,
+            'lat'             => $data['lat'] ?? null,
+            'lng'             => $data['lng'] ?? null,
             'notes'           => $data['notes'] ?? null,
             'price'           => round($totalPrice, 2),
             'items'           => $lineItems,
         ]);
+
+        if (!empty($data['save_location']) && isset($data['lat'], $data['lng'])) {
+            $customer->update([
+                'default_latitude'  => $data['lat'],
+                'default_longitude' => $data['lng'],
+            ]);
+        }
 
         $this->logStatus($order, Order::STATUS_PENDING, $customer->id, 'Order created');
 
@@ -194,5 +202,29 @@ class OrderService
     public function driverCanBeAssigned(User $driver): bool
     {
         return $this->driverPolicy->canReceiveOrder($driver);
+    }
+
+    public function cancelOrder(User $customer, Order $order, ?string $note = null): Order
+    {
+        if ($order->customer_id !== $customer->id) {
+            throw new AuthorizationException('You do not have permission to cancel this order.');
+        }
+
+        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+            throw ValidationException::withMessages([
+                'order' => ['This order cannot be cancelled.'],
+            ]);
+        }
+
+        $order->update(['status' => Order::STATUS_CANCELLED]);
+
+        $this->logStatus(
+            $order,
+            Order::STATUS_CANCELLED,
+            $customer->id,
+            $note ?? 'Cancelled by customer'
+        );
+
+        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
     }
 }

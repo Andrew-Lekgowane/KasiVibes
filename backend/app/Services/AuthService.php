@@ -108,11 +108,14 @@ class AuthService
     public function formatUser(User $user): array
     {
         $data = [
-            'id'    => $user->id,
-            'name'  => $user->name,
-            'email' => $user->email,
-            'phone' => $user->phone,
-            'role'  => $user->role,
+            'id'                  => $user->id,
+            'name'                => $user->name,
+            'email'               => $user->email,
+            'phone'               => $user->phone,
+            'role'                => $user->role,
+            'default_latitude'    => $user->default_latitude,
+            'default_longitude'   => $user->default_longitude,
+            'saved_locations'     => $user->saved_locations ?? [],
         ];
 
         if ($user->isDriver()) {

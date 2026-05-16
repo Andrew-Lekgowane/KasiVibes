@@ -8,6 +8,7 @@ use App\Services\OrderService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -38,6 +39,19 @@ class OrderController extends Controller
             return response()->json($result);
         } catch (AuthorizationException $e) {
             return response()->json(['message' => $e->getMessage()], 403);
+        }
+    }
+
+    public function cancel(Request $request, Order $order): JsonResponse
+    {
+        try {
+            $result = $this->orderService->cancelOrder($request->user(), $order);
+
+            return response()->json($result);
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
     }
 

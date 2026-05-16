@@ -45,9 +45,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ─── Customer ───────────────────────────────────────────────────────────
     Route::middleware('role:customer')->group(function () {
-        Route::post('/orders',        [OrderController::class, 'store']);
-        Route::get('/orders/my',      [OrderController::class, 'myOrders']);
-        Route::get('/orders/{order}', [OrderController::class, 'show']);
+        Route::post('/orders',          [OrderController::class, 'store']);
+        Route::get('/orders/my',        [OrderController::class, 'myOrders']);
+        Route::get('/orders/{order}',   [OrderController::class, 'show']);
+        Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
     });
 
     // ─── Driver ─────────────────────────────────────────────────────────────

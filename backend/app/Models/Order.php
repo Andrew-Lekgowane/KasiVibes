@@ -25,6 +25,10 @@ class Order extends Model
         'items',
     ];
 
+    protected $appends = [
+        'navigation_url',
+    ];
+
     protected $casts = [
         'lat'          => 'decimal:7',
         'lng'          => 'decimal:7',
@@ -63,5 +67,14 @@ class Order extends Model
     public function scopePending($query)
     {
         return $query->where('status', self::STATUS_PENDING);
+    }
+
+    public function getNavigationUrlAttribute(): ?string
+    {
+        if ($this->lat === null || $this->lng === null) {
+            return null;
+        }
+
+        return sprintf('https://www.google.com/maps?q=%s,%s', $this->lat, $this->lng);
     }
 }
