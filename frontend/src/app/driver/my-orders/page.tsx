@@ -110,6 +110,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
                     <OrderCard
                       key={order.id}
                       order={order}
+                      showNavigation
                       actions={renderActions(order.id, order.status)}
                     />
                   ))}
@@ -124,7 +125,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
                 </h3>
                 <div className="space-y-3">
                   {history.map((order) => (
-                    <OrderCard key={order.id} order={order} />
+                    <OrderCard key={order.id} order={order} showNavigation />
                   ))}
                 </div>
               </section>

@@ -10,18 +10,24 @@ interface OrderCardProps {
   actions?: React.ReactNode
   /** When true, the order ID becomes a link to the customer detail page */
   linkToDetail?: boolean
+  showNavigation?: boolean
 }
 
-export function OrderCard({ order, actions, linkToDetail = false }: OrderCardProps): React.JSX.Element {
+export function OrderCard({ order, actions, linkToDetail = false, showNavigation = false }: OrderCardProps): React.JSX.Element {
+  const navigationUrl = showNavigation && order.lat != null && order.lng != null && order.status === 'in_progress'
+    ? `https://www.google.com/maps?q=${order.lat},${order.lng}`
+    : null
+  const detailUrl = linkToDetail ? `/customer/orders/${order.id}` : null
+
   return (
     <Card className="hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         {/* Left — order info */}
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            {linkToDetail ? (
+            {detailUrl ? (
               <Link
-                href={`/customer/orders/${order.id}`}
+                href={detailUrl}
                 className="font-semibold text-blue-600 hover:underline"
               >
                 Order #{order.id}
@@ -49,7 +55,9 @@ export function OrderCard({ order, actions, linkToDetail = false }: OrderCardPro
             )}
           </p>
 
-          <p className="text-sm text-gray-500 truncate max-w-xs">{order.address}</p>
+          <p className="text-sm text-gray-500 truncate max-w-xs">
+            {order.address || 'No delivery address provided'}
+          </p>
 
           {order.notes && (
             <p className="text-xs text-gray-400 mt-1 italic truncate max-w-xs">
@@ -76,7 +84,29 @@ export function OrderCard({ order, actions, linkToDetail = false }: OrderCardPro
         </div>
       </div>
 
-      {actions && <div className="mt-4 flex gap-2 flex-wrap">{actions}</div>}
+      {(navigationUrl || actions || detailUrl) && (
+        <div className="mt-4 flex gap-2 flex-wrap">
+          {navigationUrl && (
+            <a
+              href={navigationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+            >
+              Navigate
+            </a>
+          )}
+          {detailUrl && (
+            <Link
+              href={detailUrl}
+              className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+            >
+              View
+            </Link>
+          )}
+          {actions}
+        </div>
+      )}
     </Card>
   )
 }

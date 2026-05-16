@@ -238,7 +238,7 @@ function OrderRowActions({
   return (
     <ActionsMenu
       title={`Order #${order.id}`}
-      subtitle={order.address}
+      subtitle={order.address ?? 'No address provided'}
       meta={meta}
       actions={actions}
     />

@@ -63,6 +63,7 @@ export default function DriverOrdersPage() {
               <OrderCard
                 key={order.id}
                 order={order}
+                showNavigation
                 actions={
                   <Button size="sm" onClick={() => requestAccept(order.id)}>
                     Accept Order

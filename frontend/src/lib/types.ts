@@ -65,6 +65,13 @@ export interface PlatformSettings {
   commission_percent: number
 }
 
+export interface SavedLocation {
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+}
+
 export interface User {
   readonly id: number
   name: string
@@ -72,6 +79,9 @@ export interface User {
   phone: string
   role: UserRole
   driver_profile?: DriverProfile
+  default_latitude?: number | null
+  default_longitude?: number | null
+  saved_locations?: SavedLocation[]
   readonly created_at?: string
   orders_as_customer?: Order[]
   orders_as_driver?: Order[]
@@ -100,13 +110,14 @@ export interface Order {
   delivery_type: DeliveryType
   scheduled_at: string | null
   status: OrderStatus
-  address: string
-  lat: number
-  lng: number
+  address?: string | null
+  lat: number | null
+  lng: number | null
   notes: string | null
   price: number | null
   platform_fee: number | null
   items: OrderItem[] | null
+  navigation_url?: string | null
   readonly created_at: string
   readonly updated_at: string
   customer?: User
@@ -142,10 +153,12 @@ export interface CreateOrderPayload {
   items: Array<{ quantity_liters: number }>
   delivery_type: DeliveryType
   scheduled_at?: string
-  address: string
-  lat: number
-  lng: number
+  address?: string
+  lat?: number
+  lng?: number
   notes?: string
+  save_location?: boolean
+  location_name?: string
 }
 
 export interface UpdateOrderStatusPayload {

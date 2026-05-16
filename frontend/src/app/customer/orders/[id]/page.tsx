@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
 import { orderApi, getErrorMessage } from '@/lib/api'
 import type { Order } from '@/lib/types'
@@ -90,6 +91,8 @@ export default function OrderDetailPage(): React.JSX.Element {
 
   const [order,   setOrder]   = useState<Order | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const [cancelConfirm, setCancelConfirm] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
 
   const fetchOrder = useCallback(async (): Promise<void> => {
     if (!id) return
@@ -122,7 +125,18 @@ export default function OrderDetailPage(): React.JSX.Element {
               Placed {format(new Date(order.created_at), 'dd MMM yyyy, HH:mm')}
             </p>
           </div>
-          <OrderStatusBadge status={order.status} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <OrderStatusBadge status={order.status} />
+            {['pending', 'accepted', 'in_progress'].includes(order.status) && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setCancelConfirm(true)}
+              >
+                Cancel Order
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Timeline */}
@@ -180,7 +194,13 @@ export default function OrderDetailPage(): React.JSX.Element {
             )}
             <div className="col-span-2">
               <dt className="text-gray-400">Delivery Address</dt>
-              <dd className="font-medium text-gray-800">{order.address}</dd>
+              <dd className="font-medium text-gray-800">
+                {order.address ?? (
+                  order.customer?.saved_locations?.find((loc) =>
+                    Number(loc.latitude) === Number(order.lat) && Number(loc.longitude) === Number(order.lng)
+                  )?.name ?? 'No delivery address provided'
+                )}
+              </dd>
             </div>
             {order.notes && (
               <div className="col-span-2">
@@ -243,7 +263,31 @@ export default function OrderDetailPage(): React.JSX.Element {
           </Card>
         )}
 
-        <Button variant="secondary" onClick={() => router.push('/customer/orders')}>
+<ConfirmModal
+        open={cancelConfirm}
+        title="Cancel this order?"
+        message="Cancelling will mark this order as cancelled and notify the driver/admin. This cannot be undone."
+        confirmLabel="Yes, Cancel Order"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={async () => {
+          if (!order) return
+          setCancelling(true)
+          try {
+            await orderApi.cancel(order.id)
+            toast.success('Order cancelled successfully.')
+            await fetchOrder()
+          } catch (err) {
+            toast.error(getErrorMessage(err))
+          } finally {
+            setCancelling(false)
+            setCancelConfirm(false)
+          }
+        }}
+        onCancel={() => setCancelConfirm(false)}
+      />
+
+      <Button variant="secondary" onClick={() => router.push('/customer/orders')}>
           ← Back to Orders
         </Button>
       </div>

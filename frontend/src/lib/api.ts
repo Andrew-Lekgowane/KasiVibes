@@ -87,6 +87,9 @@ export const orderApi = {
 
   getById: (id: number): Promise<Order> =>
     api.get<Order>(`/orders/${id}`).then((r) => r.data),
+
+  cancel: (orderId: number): Promise<Order> =>
+    api.post<Order>(`/orders/${orderId}/cancel`).then((r) => r.data),
 }
 
 // ─── Driver ──────────────────────────────────────────────────────────────────
