@@ -9,6 +9,7 @@ import { Input, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
+import { PlatformPaymentAccountCard } from '@/components/payments/PlatformPaymentAccountCard'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { DriverPayment, DriverPaymentStats, PaginatedResponse, PaymentStatus } from '@/lib/types'
 import { format, formatDistanceToNow } from 'date-fns'
@@ -123,6 +124,12 @@ function SubmitPaymentModal({
         <p className="text-sm text-gray-500 -mt-1">
           Signal to the admin that you have made a payment towards your outstanding balance.
         </p>
+
+        <PlatformPaymentAccountCard
+          amount={fmt(balanceOwed)}
+          reference="Your driver name or phone number"
+          compact
+        />
 
         {balanceOwed <= 0 && (
           <div className="rounded-lg bg-green-50 border border-green-100 px-3 py-2">
@@ -274,6 +281,11 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                 </Button>
               </div>
             </Card>
+
+            <PlatformPaymentAccountCard
+              amount={fmt(stats.balance_outstanding)}
+              reference="Your driver name or phone number"
+            />
 
             {/* ── Cooperation score ── */}
             <Card>

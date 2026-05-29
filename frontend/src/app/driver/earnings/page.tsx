@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { Card, StatCard } from '@/components/ui/Card'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { PlatformPaymentAccountCard } from '@/components/payments/PlatformPaymentAccountCard'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { DriverEarnings } from '@/lib/types'
 
@@ -101,6 +102,11 @@ export default function DriverEarningsPage(): React.JSX.Element {
                 </Card>
               )
             })()}
+
+            <PlatformPaymentAccountCard
+              amount={fmt(data.platform_fee_outstanding ?? data.platform_fee_owed)}
+              reference="Your driver name or phone number"
+            />
 
             {/* ── Stats row ── */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

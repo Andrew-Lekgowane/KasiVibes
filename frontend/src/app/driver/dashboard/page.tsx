@@ -129,6 +129,7 @@ export default function DriverDashboard(): React.JSX.Element {
                 <OrderCard
                   key={order.id}
                   order={order}
+                  showNavigation
                   actions={
                     <>
                       {order.status === 'accepted' && (

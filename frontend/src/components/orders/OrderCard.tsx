@@ -13,11 +13,55 @@ interface OrderCardProps {
   showNavigation?: boolean
 }
 
+function getGoogleMapsUrl(destinationLat: number, destinationLng: number, originLat?: number, originLng?: number): string {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${destinationLat},${destinationLng}`,
+    travelmode: 'driving',
+  })
+
+  if (originLat != null && originLng != null) {
+    params.set('origin', `${originLat},${originLng}`)
+  }
+
+  return `https://www.google.com/maps/dir/?${params.toString()}`
+}
+
 export function OrderCard({ order, actions, linkToDetail = false, showNavigation = false }: OrderCardProps): React.JSX.Element {
-  const navigationUrl = showNavigation && order.lat != null && order.lng != null && order.status === 'in_progress'
-    ? `https://www.google.com/maps?q=${order.lat},${order.lng}`
-    : null
+  // Check if we have valid coordinates for navigation
+  const destinationLat = order.lat != null ? Number(order.lat) : null
+  const destinationLng = order.lng != null ? Number(order.lng) : null
+  const originLat = order.driver?.driver_profile?.current_lat != null ? Number(order.driver.driver_profile.current_lat) : null
+  const originLng = order.driver?.driver_profile?.current_lng != null ? Number(order.driver.driver_profile.current_lng) : null
+
+  const hasDestination =
+    destinationLat !== null
+    && destinationLng !== null
+    && !Number.isNaN(destinationLat)
+    && !Number.isNaN(destinationLng)
+
+  const hasOrigin =
+    originLat !== null
+    && originLng !== null
+    && !Number.isNaN(originLat)
+    && !Number.isNaN(originLng)
+
+  const canNavigate = showNavigation && hasDestination
+  
   const detailUrl = linkToDetail ? `/customer/orders/${order.id}` : null
+
+  function openGoogleMaps(): void {
+    if (!canNavigate || destinationLat === null || destinationLng === null) return
+
+    const url = getGoogleMapsUrl(
+      destinationLat,
+      destinationLng,
+      hasOrigin ? originLat : undefined,
+      hasOrigin ? originLng : undefined
+    )
+
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 
   return (
     <Card className="hover:shadow-md transition-shadow">
@@ -59,6 +103,12 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
             {order.address || 'No delivery address provided'}
           </p>
 
+          {hasDestination && (
+            <p className="text-xs text-gray-400 mt-1">
+              Coordinates: {destinationLat.toFixed(6)}, {destinationLng.toFixed(6)}
+            </p>
+          )}
+
           {order.notes && (
             <p className="text-xs text-gray-400 mt-1 italic truncate max-w-xs">
               &ldquo;{order.notes}&rdquo;
@@ -84,17 +134,16 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
         </div>
       </div>
 
-      {(navigationUrl || actions || detailUrl) && (
+      {(canNavigate || actions || detailUrl) && (
         <div className="mt-4 flex gap-2 flex-wrap">
-          {navigationUrl && (
-            <a
-              href={navigationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+          {canNavigate && (
+            <button
+              type="button"
+              onClick={openGoogleMaps}
               className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
             >
               Navigate
-            </a>
+            </button>
           )}
           {detailUrl && (
             <Link

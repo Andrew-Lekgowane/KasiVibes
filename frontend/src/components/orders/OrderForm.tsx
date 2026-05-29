@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import type { SelectOption } from '@/components/ui/Input'
 import { LocationPicker } from '@/components/maps/LocationPicker'
-import { orderApi, getErrorMessage } from '@/lib/api'
+import { authApi, orderApi, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { CreateOrderPayload, DeliveryType, PublicPricing, SavedLocation } from '@/lib/types'
 
@@ -107,21 +107,21 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
   // Load previously saved customer location if available
   useEffect(() => {
-    if (!savedLocationLoaded || !user) {
+    if (savedLocationLoaded || !user) {
       return
     }
 
-    const savedLat = user.default_latitude
-    const savedLng = user.default_longitude
+    const savedLat = user.default_latitude != null ? Number(user.default_latitude) : null
+    const savedLng = user.default_longitude != null ? Number(user.default_longitude) : null
 
-    if (typeof savedLat === 'number' && typeof savedLng === 'number') {
+    if (savedLat !== null && savedLng !== null && !Number.isNaN(savedLat) && !Number.isNaN(savedLng)) {
       setForm((prev) => ({
         ...prev,
         lat: savedLat,
         lng: savedLng,
       }))
-      setSavedLocationLoaded(true)
     }
+    setSavedLocationLoaded(true)
   }, [savedLocationLoaded, user])
 
   // Build quantity options from backend tiers + prices
@@ -205,7 +205,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     }))
   }
 
-  function saveCurrentLocationWithName(): void {
+  async function saveCurrentLocationWithName(): Promise<void> {
     if (!locationNameInput.trim()) {
       toast.error('Please enter a name for this location')
       return
@@ -231,15 +231,21 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       longitude: form.lng,
     }
 
-    const updated = {
-      ...user,
-      saved_locations: [...savedLocs, newLocation],
-    }
+    try {
+      const updated = await authApi.updateLocations({
+        default_latitude: form.lat,
+        default_longitude: form.lng,
+        saved_locations: [...savedLocs, newLocation],
+      })
 
-    setUser(updated)
-    setLocationNameInput('')
-    setShowLocationNameModal(false)
-    toast.success(`Location "${newLocation.name}" saved`)
+      setUser(updated)
+      setLocationNameInput('')
+      setShowLocationNameModal(false)
+      setActiveSavedLocationId(newLocation.id)
+      toast.success(`Location "${newLocation.name}" saved`)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
   }
 
   function loadSavedLocation(location: SavedLocation): void {
@@ -250,17 +256,22 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     toast.success(`Loaded location: ${location.name}`)
   }
 
-  function confirmDeleteLocation(locationId: string): void {
+  async function confirmDeleteLocation(locationId: string): Promise<void> {
     if (!user) return
 
-    const updated = {
-      ...user,
-      saved_locations: (user.saved_locations ?? []).filter((loc) => loc.id !== locationId),
-    }
+    const saved_locations = (user.saved_locations ?? []).filter((loc) => loc.id !== locationId)
 
-    setUser(updated)
-    setDeleteConfirmId(null)
-    toast.success('Location deleted')
+    try {
+      const updated = await authApi.updateLocations({ saved_locations })
+      setUser(updated)
+      if (activeSavedLocationId === locationId) {
+        setActiveSavedLocationId(null)
+      }
+      setDeleteConfirmId(null)
+      toast.success('Location deleted')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
   }
 
   function validate(): boolean {
@@ -297,12 +308,13 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       }
 
       await orderApi.create(payload)
-      if (form.save_location && form.lat !== null && form.lng !== null && user) {
-        setUser({
-          ...user,
+      if (form.save_location && form.lat !== null && form.lng !== null) {
+        const updated = await authApi.updateLocations({
           default_latitude: form.lat,
           default_longitude: form.lng,
+          saved_locations: user?.saved_locations ?? [],
         })
+        setUser(updated)
       }
       toast.success('Order placed successfully!')
       if (onClose) onClose()
@@ -567,7 +579,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
               onChange={(e) => setLocationNameInput(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
               onKeyDown={(e) => {
-                if (e.key === 'Enter') saveCurrentLocationWithName()
+                if (e.key === 'Enter') void saveCurrentLocationWithName()
               }}
             />
             <div className="flex gap-3">
@@ -583,7 +595,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={saveCurrentLocationWithName}
+                onClick={() => void saveCurrentLocationWithName()}
                 disabled={!locationNameInput.trim()}
                 className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
@@ -612,7 +624,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={() => confirmDeleteLocation(deleteConfirmId)}
+                onClick={() => void confirmDeleteLocation(deleteConfirmId)}
                 className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 transition"
               >
                 Delete

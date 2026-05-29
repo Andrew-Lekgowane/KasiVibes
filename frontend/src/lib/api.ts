@@ -21,6 +21,7 @@ import type {
   SupportTicket,
   UpdateOrderStatusPayload,
   User,
+  SavedLocation,
 } from './types'
 
 // ─── Axios instance ──────────────────────────────────────────────────────────
@@ -71,6 +72,13 @@ export const authApi = {
 
   me: (): Promise<User> =>
     api.get<User>('/auth/me').then((r) => r.data),
+
+  updateLocations: (data: {
+    default_latitude?: number | null
+    default_longitude?: number | null
+    saved_locations?: SavedLocation[]
+  }): Promise<User> =>
+    api.patch<User>('/auth/locations', data).then((r) => r.data),
 }
 
 // ─── Customer — Orders ───────────────────────────────────────────────────────
