@@ -15,19 +15,19 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
 
   return (
     <>
-      <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4 shrink-0">
+      <header className="h-14 bg-white/90 border-b border-water-100 backdrop-blur flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           {/* Hamburger — mobile only */}
           <button
             onClick={onMenuToggle}
-            className="lg:hidden p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors shrink-0"
+            className="lg:hidden p-1.5 rounded-lg text-gray-500 hover:bg-water-50 transition-colors shrink-0"
             aria-label="Open menu"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <h1 className="text-base font-semibold text-gray-800 truncate">{title ?? 'Dashboard'}</h1>
+          <h1 className="text-base font-bold text-navy-950 truncate">{title ?? 'Dashboard'}</h1>
         </div>
 
         {user && (
@@ -36,7 +36,7 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
             <button
               onClick={() => setFeedbackOpen(true)}
               title="Give Feedback"
-              className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-blue-500 transition-colors"
+              className="p-1.5 rounded-lg text-gray-500 hover:bg-water-50 hover:text-water-700 transition-colors"
               aria-label="Give feedback"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -45,10 +45,10 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
             </button>
 
             {/* User avatar */}
-            <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-sm font-semibold shrink-0">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-water-500 to-navy-700 flex items-center justify-center text-white text-sm font-semibold shrink-0 shadow-water">
               {user.name.charAt(0).toUpperCase()}
             </div>
-            <span className="text-sm text-gray-600 hidden sm:block max-w-[120px] truncate">{user.name}</span>
+            <span className="text-sm font-medium text-navy-800 hidden sm:block max-w-[120px] truncate">{user.name}</span>
           </div>
         )}
       </header>

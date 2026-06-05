@@ -135,7 +135,7 @@ export function SupportModal({ open, onClose, onSubmitted }: SupportModalProps) 
               placeholder="Describe your issue in detail…"
               maxLength={3000}
               className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg resize-none
-                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500
+                         focus:outline-none focus:ring-2 focus:ring-water-500 focus:border-water-500
                          placeholder:text-gray-300"
             />
             <p className="text-right text-xs text-gray-300 mt-1">{message.length} / 3000</p>

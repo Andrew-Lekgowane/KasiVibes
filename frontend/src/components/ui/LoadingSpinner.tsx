@@ -16,7 +16,7 @@ const sizeClasses: Record<SpinnerSize, string> = {
 export function LoadingSpinner({ size = 'md', className = '' }: SpinnerProps): React.JSX.Element {
   return (
     <svg
-      className={['animate-spin text-blue-600', sizeClasses[size], className].join(' ')}
+      className={['animate-spin text-water-600', sizeClasses[size], className].join(' ')}
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
       viewBox="0 0 24 24"

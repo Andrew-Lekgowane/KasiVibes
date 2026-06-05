@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { adminApi, getErrorMessage } from '@/lib/api'
-import type { AdminDriverFees } from '@/lib/types'
+import type { AdminDriverFees, PlatformSettings } from '@/lib/types'
 
 function fmt(amount: number) {
   return `R ${(amount ?? 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -60,7 +60,7 @@ function CommissionModal({ open, onClose, currentPercent, onSave }: CommissionMo
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void commit(); if (e.key === 'Escape') onClose() }}
               className="w-full pr-8 pl-4 py-2.5 text-sm border border-gray-200 rounded-lg
-                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                         focus:outline-none focus:ring-2 focus:ring-water-500 focus:border-water-500"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-medium select-none">%</span>
           </div>
@@ -80,16 +80,26 @@ function CommissionModal({ open, onClose, currentPercent, onSave }: CommissionMo
 
 export default function AdminFeesPage(): React.JSX.Element {
   const [data, setData]           = useState<AdminDriverFees | null>(null)
+  const [settings, setSettings]   = useState<PlatformSettings | null>(null)
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState<string | null>(null)
+  const [savingPayfast, setSavingPayfast] = useState(false)
+  const [savingCustomerPayfast, setSavingCustomerPayfast] = useState(false)
+  const [payfastMessage, setPayfastMessage] = useState('')
+  const [customerPayfastMessage, setCustomerPayfastMessage] = useState('')
 
   // Commission edit modal
   const [editCommission, setEditCommission] = useState(false)
 
   function load() {
     setLoading(true)
-    adminApi.driverFees()
-      .then(setData)
+    Promise.all([adminApi.driverFees(), adminApi.getSettings()])
+      .then(([fees, platformSettings]) => {
+        setData(fees)
+        setSettings(platformSettings)
+        setPayfastMessage(platformSettings.payfast_disabled_message)
+        setCustomerPayfastMessage(platformSettings.customer_payfast_disabled_message)
+      })
       .catch((e) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false))
   }
@@ -104,6 +114,40 @@ export default function AdminFeesPage(): React.JSX.Element {
     } catch (e) {
       toast.error(getErrorMessage(e))
       throw e
+    }
+  }
+
+  async function savePayfast(enabled: boolean) {
+    setSavingPayfast(true)
+    try {
+      const response = await adminApi.updateSettings({
+        payfast_enabled: enabled,
+        payfast_disabled_message: payfastMessage.trim() || undefined,
+      })
+      setSettings(response.settings ?? response)
+      toast.success(enabled ? 'PayFast payments enabled.' : 'PayFast payments disabled.')
+      load()
+    } catch (e) {
+      toast.error(getErrorMessage(e))
+    } finally {
+      setSavingPayfast(false)
+    }
+  }
+
+  async function saveCustomerPayfast(enabled: boolean) {
+    setSavingCustomerPayfast(true)
+    try {
+      const response = await adminApi.updateSettings({
+        customer_payfast_enabled: enabled,
+        customer_payfast_disabled_message: customerPayfastMessage.trim() || undefined,
+      })
+      setSettings(response.settings ?? response)
+      toast.success(enabled ? 'Customer online payments enabled.' : 'Customer online payments disabled.')
+      load()
+    } catch (e) {
+      toast.error(getErrorMessage(e))
+    } finally {
+      setSavingCustomerPayfast(false)
     }
   }
 
@@ -127,7 +171,7 @@ export default function AdminFeesPage(): React.JSX.Element {
                     <span className="text-sm text-gray-400">of each delivery</span>
                     <button
                       onClick={() => setEditCommission(true)}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-water-600 hover:bg-water-50 transition-colors"
                       title="Edit commission percent"
                     >
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -143,13 +187,116 @@ export default function AdminFeesPage(): React.JSX.Element {
                 <div className="text-right">
                   <p className="text-xs text-gray-400">Total Outstanding</p>
                   <p className="text-2xl font-bold text-red-600">{fmt(data.total_outstanding)}</p>
+                  <p className="text-xs text-gray-400">
+                    {fmt(data.total_paid)} approved · {fmt(data.total_pending)} pending
+                  </p>
                   <p className="text-xs text-gray-400">{data.drivers.length} driver{data.drivers.length !== 1 ? 's' : ''}</p>
                 </div>
               </div>
             </Card>
 
+            {settings && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card>
+                  <div className="flex h-full flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                      Driver PayFast Payments
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <Badge color={settings.payfast_enabled ? 'green' : 'yellow'}>
+                        {settings.payfast_enabled ? 'Enabled' : 'Disabled'}
+                      </Badge>
+                      <span className="text-sm text-gray-500">
+                        Controls whether drivers can pay their outstanding commission online.
+                      </span>
+                    </div>
+                    <label className="mt-4 block text-xs font-medium text-gray-600 mb-1.5 uppercase tracking-wider">
+                      Disabled message shown to drivers
+                    </label>
+                    <textarea
+                      value={payfastMessage}
+                      onChange={(e) => setPayfastMessage(e.target.value)}
+                      rows={3}
+                      maxLength={255}
+                      className="w-full rounded-lg border border-water-100 bg-white px-3 py-2.5 text-sm text-navy-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-water-400 focus:border-water-500"
+                    />
+                    <p className="mt-1 text-xs text-gray-400">
+                      Example: Online payments are temporarily disabled for maintenance. Please use EFT or try again later.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                    <Button
+                      onClick={() => void savePayfast(!settings.payfast_enabled)}
+                      loading={savingPayfast}
+                      variant={settings.payfast_enabled ? 'secondary' : 'primary'}
+                    >
+                      {settings.payfast_enabled ? 'Disable PayFast' : 'Enable PayFast'}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={savingPayfast}
+                      onClick={() => void savePayfast(settings.payfast_enabled)}
+                    >
+                      Save Message
+                    </Button>
+                  </div>
+                  </div>
+                </Card>
+
+                <Card>
+                  <div className="flex h-full flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                      Customer Pay Now
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <Badge color={settings.customer_payfast_enabled ? 'green' : 'yellow'}>
+                        {settings.customer_payfast_enabled ? 'Enabled' : 'Disabled'}
+                      </Badge>
+                      <span className="text-sm text-gray-500">
+                        Controls whether customers can pay online when placing orders.
+                      </span>
+                    </div>
+                    <label className="mt-4 block text-xs font-medium text-gray-600 mb-1.5 uppercase tracking-wider">
+                      Disabled message shown to customers
+                    </label>
+                    <textarea
+                      value={customerPayfastMessage}
+                      onChange={(e) => setCustomerPayfastMessage(e.target.value)}
+                      rows={3}
+                      maxLength={255}
+                      className="w-full rounded-lg border border-water-100 bg-white px-3 py-2.5 text-sm text-navy-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-water-400 focus:border-water-500"
+                    />
+                    <p className="mt-1 text-xs text-gray-400">
+                      Example: Online payments are temporarily disabled for maintenance. Please choose pay on delivery.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                    <Button
+                      onClick={() => void saveCustomerPayfast(!settings.customer_payfast_enabled)}
+                      loading={savingCustomerPayfast}
+                      variant={settings.customer_payfast_enabled ? 'secondary' : 'primary'}
+                    >
+                      {settings.customer_payfast_enabled ? 'Disable Customer Pay Now' : 'Enable Customer Pay Now'}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={savingCustomerPayfast}
+                      onClick={() => void saveCustomerPayfast(settings.customer_payfast_enabled)}
+                    >
+                      Save Message
+                    </Button>
+                  </div>
+                  </div>
+                </Card>
+              </div>
+            )}
+
             {/* ── Stats ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <StatCard
                 label="Total Outstanding"
                 value={fmt(data.total_outstanding)}
@@ -162,6 +309,18 @@ export default function AdminFeesPage(): React.JSX.Element {
                 color="blue"
                 icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>}
               />
+              <StatCard
+                label="Approved Payments"
+                value={fmt(data.total_paid)}
+                color="green"
+                icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+              />
+              <StatCard
+                label="Pending Review"
+                value={fmt(data.total_pending)}
+                color="yellow"
+                icon={<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+              />
             </div>
 
             {/* ── Driver table ── */}
@@ -169,7 +328,7 @@ export default function AdminFeesPage(): React.JSX.Element {
               <div className="px-5 py-4 border-b border-gray-100">
                 <h3 className="font-semibold text-gray-800">Driver Fee Breakdown</h3>
                 <p className="text-sm text-gray-400 mt-0.5">
-                  Commission owed per driver, sorted by highest amount owed.
+                  True outstanding amount per driver after approved payments are deducted.
                 </p>
               </div>
 
@@ -177,14 +336,17 @@ export default function AdminFeesPage(): React.JSX.Element {
                 <div className="px-5 py-10 text-center text-gray-400 text-sm">No approved drivers yet.</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm min-w-[560px]">
+                  <table className="w-full text-sm min-w-[760px]">
                     <thead>
                       <tr className="border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wider">
                         <th className="px-5 py-3 text-left font-medium">Driver</th>
                         <th className="px-5 py-3 text-left font-medium">Vehicle</th>
                         <th className="px-5 py-3 text-right font-medium">Deliveries</th>
                         <th className="px-5 py-3 text-right font-medium">Gross Revenue</th>
-                        <th className="px-5 py-3 text-right font-medium">Commission Owed</th>
+                        <th className="px-5 py-3 text-right font-medium">Gross Owed</th>
+                        <th className="px-5 py-3 text-right font-medium">Paid</th>
+                        <th className="px-5 py-3 text-right font-medium">Pending</th>
+                        <th className="px-5 py-3 text-right font-medium">Still Owes</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
@@ -197,17 +359,23 @@ export default function AdminFeesPage(): React.JSX.Element {
                           <td className="px-5 py-3.5"><Badge color="gray">{d.vehicle_plate}</Badge></td>
                           <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{d.total_deliveries}</td>
                           <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{fmt(d.total_gross)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{fmt(d.total_fee_owed)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums text-green-700">{fmt(d.total_fee_paid)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums text-yellow-700">{fmt(d.total_fee_pending)}</td>
                           <td className="px-5 py-3.5 text-right">
-                            <span className={['font-bold tabular-nums', d.total_fee_owed > 0 ? 'text-red-600' : 'text-gray-400'].join(' ')}>
-                              {fmt(d.total_fee_owed)}
+                            <span className={['font-bold tabular-nums', d.total_fee_outstanding > 0 ? 'text-red-600' : 'text-gray-400'].join(' ')}>
+                              {fmt(d.total_fee_outstanding)}
                             </span>
+                            {d.is_payment_blocked && (
+                              <p className="mt-0.5 text-[11px] font-semibold text-red-500">At payment limit</p>
+                            )}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-gray-200 bg-gray-50">
-                        <td colSpan={4} className="px-5 py-3 font-semibold text-gray-700 text-right">Total Outstanding</td>
+                        <td colSpan={7} className="px-5 py-3 font-semibold text-gray-700 text-right">Total Outstanding</td>
                         <td className="px-5 py-3 text-right font-bold text-red-600 text-base tabular-nums">{fmt(data.total_outstanding)}</td>
                       </tr>
                     </tfoot>

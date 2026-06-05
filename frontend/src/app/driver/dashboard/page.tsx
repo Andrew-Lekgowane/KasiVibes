@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { StatCard, EmptyState, SectionHeader } from '@/components/ui/Card'
+import { Card, StatCard, EmptyState, SectionHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -10,7 +10,7 @@ import { OrderCard } from '@/components/orders/OrderCard'
 import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
-import type { OrderStatus } from '@/lib/types'
+import type { DriverPaymentStats, OrderStatus } from '@/lib/types'
 import toast from 'react-hot-toast'
 
 type PendingAction =
@@ -63,6 +63,15 @@ export default function DriverDashboard(): React.JSX.Element {
 
   const [pending,   setPending]   = useState<PendingAction>(null)
   const [actioning, setActioning] = useState(false)
+  const [paymentStats, setPaymentStats] = useState<DriverPaymentStats | null>(null)
+
+  React.useEffect(() => {
+    driverApi.paymentStats()
+      .then(setPaymentStats)
+      .catch(() => {
+        // Dashboard warnings are helpful, but order actions still surface hard policy errors.
+      })
+  }, [])
 
   function request(action: PendingAction) {
     setPending(action)
@@ -104,7 +113,7 @@ export default function DriverDashboard(): React.JSX.Element {
         {/* Welcome */}
         <div>
           <h2 className="text-xl font-semibold text-gray-800">
-            Hello, {user?.name?.split(' ')[0]} 🚚
+            Hello, {user?.name?.split(' ')[0]}
           </h2>
           <p className="text-sm text-gray-500 mt-0.5">
             {totalAvail > 0
@@ -112,6 +121,27 @@ export default function DriverDashboard(): React.JSX.Element {
               : 'No available orders right now.'}
           </p>
         </div>
+
+        {paymentStats?.payment_warning_message && (
+          <Card className={paymentStats.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div>
+                <p className={['text-sm font-bold', paymentStats.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
+                  {paymentStats.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
+                </p>
+                <p className={['mt-1 text-sm', paymentStats.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
+                  {paymentStats.payment_warning_message}
+                </p>
+              </div>
+              <div className="text-right text-xs font-semibold text-gray-500">
+                <p>{paymentStats.threshold_percent}% used</p>
+                <p>
+                  {`R ${paymentStats.balance_outstanding.toFixed(2)}`} / {`R ${paymentStats.payment_threshold.toFixed(2)}`}
+                </p>
+              </div>
+            </div>
+          </Card>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

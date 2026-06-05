@@ -60,7 +60,7 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
           <div>
             <p className="font-semibold text-gray-800 text-lg">Thank you!</p>
             <p className="text-sm text-gray-500 mt-1">
-              Your feedback helps us improve WaterDrop for everyone.
+              Your feedback helps us improve WaterDrops for everyone.
             </p>
           </div>
           <div className="flex gap-3 w-full mt-2">
@@ -85,12 +85,12 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                 className={[
                   'flex flex-col items-center gap-1 px-2 py-3 rounded-xl border-2 text-center transition-all',
                   type === t.value
-                    ? 'border-blue-500 bg-blue-50'
+                    ? 'border-water-500 bg-water-50'
                     : 'border-gray-100 hover:border-gray-200 hover:bg-gray-50',
                 ].join(' ')}
               >
                 <span className="text-xl">{t.emoji}</span>
-                <span className={['text-xs font-medium leading-tight', type === t.value ? 'text-blue-700' : 'text-gray-600'].join(' ')}>
+                <span className={['text-xs font-medium leading-tight', type === t.value ? 'text-water-700' : 'text-gray-600'].join(' ')}>
                   {t.label}
                 </span>
               </button>
@@ -109,7 +109,7 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
               placeholder="Write your message here…"
               maxLength={2000}
               className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl resize-none
-                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500
+                         focus:outline-none focus:ring-2 focus:ring-water-500 focus:border-water-500
                          placeholder:text-gray-300"
             />
             <p className="text-right text-xs text-gray-300 mt-1">{message.length} / 2000</p>

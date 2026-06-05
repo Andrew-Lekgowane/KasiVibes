@@ -10,10 +10,10 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary:   'bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500',
-  secondary: 'bg-gray-100 text-gray-800 hover:bg-gray-200 focus:ring-gray-400',
+  primary:   'bg-gradient-to-r from-water-600 to-navy-700 text-white shadow-water hover:from-water-500 hover:to-water-700 focus:ring-water-500',
+  secondary: 'bg-water-50 text-navy-900 ring-1 ring-water-100 hover:bg-water-100 focus:ring-water-400',
   danger:    'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
-  ghost:     'bg-transparent text-blue-600 hover:bg-blue-50 focus:ring-blue-500',
+  ghost:     'bg-transparent text-water-700 hover:bg-water-50 focus:ring-water-500',
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -35,8 +35,8 @@ export function Button({
     <button
       disabled={disabled || loading}
       className={[
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
-        'transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-semibold',
+        'transition-all focus:outline-none focus:ring-2 focus:ring-offset-1',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         variantClasses[variant],
         sizeClasses[size],

@@ -3,6 +3,7 @@
 export type UserRole      = 'customer' | 'driver' | 'admin'
 export type OrderStatus   = 'pending' | 'accepted' | 'in_progress' | 'delivered' | 'cancelled'
 export type DeliveryType  = 'asap' | 'scheduled'
+export type CustomerPaymentMethod = 'pay_on_delivery' | 'payfast'
 
 // ─── Domain models ───────────────────────────────────────────────────────────
 
@@ -36,6 +37,11 @@ export interface DriverEarnings {
   platform_fee_paid?: number         // admin-confirmed payments
   platform_fee_pending?: number      // submitted, awaiting admin review
   platform_fee_outstanding?: number  // owed - paid (still payable)
+  payment_threshold?: number
+  threshold_percent?: number
+  payment_warning_level?: 'none' | 'near_limit' | 'blocked'
+  payment_warning_message?: string | null
+  is_payment_blocked?: boolean
   all_settled?: boolean              // true when outstanding <= 0 and owed > 0
   total_earnings: number
   net_earnings: number
@@ -51,11 +57,20 @@ export interface DriverFeeRow {
   total_deliveries: number
   total_gross: number
   total_fee_owed: number
+  total_fee_paid: number
+  total_fee_pending: number
+  total_fee_outstanding: number
+  payment_threshold: number
+  threshold_percent: number
+  is_payment_blocked: boolean
 }
 
 export interface AdminDriverFees {
   drivers: DriverFeeRow[]
   commission_percent: number
+  total_owed: number
+  total_paid: number
+  total_pending: number
   total_outstanding: number
 }
 
@@ -63,6 +78,10 @@ export interface PlatformSettings {
   delivery_prices: Record<string, number>
   volume_tiers: number[]
   commission_percent: number
+  payfast_enabled: boolean
+  payfast_disabled_message: string
+  customer_payfast_enabled: boolean
+  customer_payfast_disabled_message: string
 }
 
 export interface SavedLocation {
@@ -116,6 +135,11 @@ export interface Order {
   notes: string | null
   price: number | null
   platform_fee: number | null
+  payment_method?: CustomerPaymentMethod
+  payment_status?: 'unpaid' | 'pending' | 'paid' | 'failed'
+  payment_reference?: string | null
+  payment_provider_reference?: string | null
+  paid_at?: string | null
   items: OrderItem[] | null
   navigation_url?: string | null
   readonly created_at: string
@@ -129,6 +153,8 @@ export interface PublicPricing {
   prices: Record<string, number>
   tiers: number[]
   commission_percent: number
+  customer_payfast_enabled: boolean
+  customer_payfast_disabled_message: string
 }
 
 // ─── API request payloads ────────────────────────────────────────────────────
@@ -152,6 +178,7 @@ export interface LoginPayload {
 export interface CreateOrderPayload {
   items: Array<{ quantity_liters: number }>
   delivery_type: DeliveryType
+  payment_method?: CustomerPaymentMethod
   scheduled_at?: string
   address?: string
   lat?: number
@@ -223,6 +250,9 @@ export interface DriverPayment {
   readonly id: number
   driver_id: number
   amount: number
+  payment_method?: 'manual' | 'payfast'
+  external_reference?: string | null
+  provider_reference?: string | null
   status: PaymentStatus
   proof_file: string | null
   proof_file_type: string | null
@@ -235,6 +265,27 @@ export interface DriverPayment {
   driver?: Pick<User, 'id' | 'name' | 'email'>
 }
 
+export interface PayfastStatus {
+  enabled: boolean
+  message: string
+  sandbox: boolean
+  configured: boolean
+}
+
+export interface PayfastInitiation {
+  action_url: string
+  fields: Record<string, string>
+  payment: DriverPayment
+  message: string
+}
+
+export interface OrderPayfastInitiation {
+  action_url: string
+  fields: Record<string, string>
+  order: Order
+  message: string
+}
+
 export interface DriverPaymentStats {
   commission_percent: number
   total_deliveries: number
@@ -244,6 +295,11 @@ export interface DriverPaymentStats {
   total_confirmed_paid: number
   total_pending_amount: number
   balance_outstanding: number
+  payment_threshold: number
+  threshold_percent: number
+  payment_warning_level: 'none' | 'near_limit' | 'blocked'
+  payment_warning_message: string | null
+  is_payment_blocked: boolean
   last_confirmed_at: string | null
   confirmed_count: number
   pending_count: number

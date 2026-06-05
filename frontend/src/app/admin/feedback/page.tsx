@@ -60,13 +60,13 @@ function FeedbackCard({
   }
 
   return (
-    <div className={['rounded-xl border p-4 transition-colors', item.is_read ? 'bg-white border-gray-100' : 'bg-blue-50/40 border-blue-100'].join(' ')}>
+    <div className={['rounded-xl border p-4 transition-colors', item.is_read ? 'bg-white border-gray-100' : 'bg-water-50/40 border-water-100'].join(' ')}>
       {/* Header row */}
       <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
         <div className="flex items-center gap-2 flex-wrap">
           <Badge color={tb.color}>{tb.label}</Badge>
           {!item.is_read && (
-            <span className="inline-block w-2 h-2 rounded-full bg-blue-500" title="Unread" />
+            <span className="inline-block w-2 h-2 rounded-full bg-water-500" title="Unread" />
           )}
           {item.user && (
             <>
@@ -162,8 +162,8 @@ export default function AdminFeedbackPage(): React.JSX.Element {
               className="w-44"
             />
             {unread > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block" />
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-water-600 bg-water-50 border border-water-100 px-2.5 py-1 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-water-500 inline-block" />
                 {unread} unread
               </span>
             )}

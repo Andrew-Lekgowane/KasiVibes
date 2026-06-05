@@ -31,10 +31,18 @@ export default function LoginPage() {
 
   return (
     <>
-      <h2 className="text-xl font-semibold text-gray-800 mb-6">Sign in to your account</h2>
+      <div className="mb-7">
+        <p className="mb-3 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+          Welcome back
+        </p>
+        <h2 className="text-3xl font-black leading-tight text-navy-950">Sign in to WaterDrops</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-500">
+          Manage water orders, delivery progress, support, and payments from your dashboard.
+        </p>
+      </div>
 
       {error && (
-        <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
+        <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-600">
           {error}
         </div>
       )}
@@ -63,7 +71,7 @@ export default function LoginPage() {
 
       <p className="text-center text-sm text-gray-500 mt-6">
         Don&apos;t have an account?{' '}
-        <Link href="/register" className="text-blue-600 font-medium hover:underline">
+        <Link href="/register" className="text-water-700 font-semibold hover:underline">
           Register
         </Link>
       </p>

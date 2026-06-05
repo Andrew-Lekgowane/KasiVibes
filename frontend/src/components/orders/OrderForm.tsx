@@ -9,7 +9,7 @@ import type { SelectOption } from '@/components/ui/Input'
 import { LocationPicker } from '@/components/maps/LocationPicker'
 import { authApi, orderApi, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import type { CreateOrderPayload, DeliveryType, PublicPricing, SavedLocation } from '@/lib/types'
+import type { CreateOrderPayload, CustomerPaymentMethod, DeliveryType, PublicPricing, SavedLocation } from '@/lib/types'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -47,6 +47,7 @@ interface OrderFormState {
   lng: number | null
   notes: string
   save_location: boolean
+  payment_method: CustomerPaymentMethod
 }
 
 let nextTankId = 1
@@ -61,6 +62,7 @@ function makeInitialState(): OrderFormState {
     lng:           null,
     notes:         '',
     save_location: false,
+    payment_method: 'pay_on_delivery',
   }
 }
 
@@ -286,8 +288,29 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     if (form.delivery_type === 'scheduled' && !form.scheduled_at) {
       e.scheduled_at = 'A date and time is required for scheduled deliveries.'
     }
+    if (form.payment_method === 'payfast' && !pricing?.customer_payfast_enabled) {
+      e.payment_method = pricing?.customer_payfast_disabled_message ?? 'Online payments are not available right now.'
+    }
     setErrors(e)
     return Object.keys(e).length === 0
+  }
+
+  function submitHostedPayment(actionUrl: string, fields: Record<string, string>): void {
+    const hostedForm = document.createElement('form')
+    hostedForm.method = 'POST'
+    hostedForm.action = actionUrl
+    hostedForm.style.display = 'none'
+
+    Object.entries(fields).forEach(([name, value]) => {
+      const input = document.createElement('input')
+      input.type = 'hidden'
+      input.name = name
+      input.value = value
+      hostedForm.appendChild(input)
+    })
+
+    document.body.appendChild(hostedForm)
+    hostedForm.submit()
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -299,6 +322,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       const payload: CreateOrderPayload = {
         items: form.tanks.map((t) => ({ quantity_liters: t.quantity_liters })),
         delivery_type: form.delivery_type,
+        payment_method: form.payment_method,
         ...(form.address.trim() ? { address: form.address.trim() } : {}),
         ...(form.lat !== null && { lat: form.lat }),
         ...(form.lng !== null && { lng: form.lng }),
@@ -307,7 +331,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         ...(form.save_location && { save_location: form.save_location }),
       }
 
-      await orderApi.create(payload)
+      const order = await orderApi.create(payload)
       if (form.save_location && form.lat !== null && form.lng !== null) {
         const updated = await authApi.updateLocations({
           default_latitude: form.lat,
@@ -316,6 +340,14 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         })
         setUser(updated)
       }
+
+      if (form.payment_method === 'payfast') {
+        const init = await orderApi.initiatePayfastPayment(order.id)
+        toast.success('Order placed. Redirecting to secure payment...')
+        submitHostedPayment(init.action_url, init.fields)
+        return
+      }
+
       toast.success('Order placed successfully!')
       if (onClose) onClose()
       else router.push('/customer/orders')
@@ -336,7 +368,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   if (!pricing) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-water-600" />
       </div>
     )
   }
@@ -380,7 +412,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         <button
           type="button"
           onClick={addTank}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-800 transition-colors"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-water-600 hover:text-water-800 transition-colors"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -391,9 +423,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
       {/* Price summary */}
       {allTanksSelected && totalPrice > 0 && (
-        <div className="rounded-lg bg-blue-50 border border-blue-100 px-4 py-3">
+        <div className="rounded-lg bg-water-50 border border-water-100 px-4 py-3">
           {form.tanks.length > 1 && (
-            <ul className="text-sm text-blue-600 mb-2 space-y-0.5">
+            <ul className="text-sm text-water-600 mb-2 space-y-0.5">
               {form.tanks.map((t, i) => {
                 const p = pricing.prices[String(t.quantity_liters)] ?? 0
                 return (
@@ -406,12 +438,12 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
             </ul>
           )}
           <div className="flex items-center justify-between">
-            <span className="text-sm text-blue-700 font-medium">
+            <span className="text-sm text-water-700 font-medium">
               {form.tanks.length > 1 ? 'Total Price' : 'Delivery Price'}
             </span>
-            <span className="text-lg font-bold text-blue-800">{fmt(totalPrice)}</span>
+            <span className="text-lg font-bold text-water-800">{fmt(totalPrice)}</span>
           </div>
-          <p className="text-xs text-blue-500 mt-1">
+          <p className="text-xs text-water-500 mt-1">
             {form.tanks.length === 1
               ? `Price for ${form.tanks[0].quantity_liters.toLocaleString()} litres of water delivered to your location.`
               : `${form.tanks.length} tanks · ${form.tanks.reduce((s, t) => s + t.quantity_liters, 0).toLocaleString()} litres total.`
@@ -419,6 +451,58 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           </p>
         </div>
       )}
+
+      <div className="space-y-3 rounded-lg border border-water-100 bg-white px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-navy-900">Payment</p>
+          <p className="text-xs text-gray-500">Choose how you want to pay for this order.</p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setField('payment_method', 'pay_on_delivery')}
+            className={[
+              'rounded-lg border px-3 py-3 text-left transition',
+              form.payment_method === 'pay_on_delivery'
+                ? 'border-water-500 bg-water-50 ring-1 ring-water-200'
+                : 'border-gray-200 hover:border-water-200 hover:bg-water-50/50',
+            ].join(' ')}
+          >
+            <span className="block text-sm font-bold text-navy-900">Pay on delivery</span>
+            <span className="mt-1 block text-xs text-gray-500">Pay the driver when your water arrives.</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!pricing.customer_payfast_enabled) {
+                toast.error(pricing.customer_payfast_disabled_message)
+                return
+              }
+              setField('payment_method', 'payfast')
+            }}
+            className={[
+              'rounded-lg border px-3 py-3 text-left transition',
+              form.payment_method === 'payfast'
+                ? 'border-water-500 bg-water-50 ring-1 ring-water-200'
+                : 'border-gray-200 hover:border-water-200 hover:bg-water-50/50',
+              !pricing.customer_payfast_enabled ? 'opacity-60' : '',
+            ].join(' ')}
+          >
+            <span className="block text-sm font-bold text-navy-900">Pay now</span>
+            <span className="mt-1 block text-xs text-gray-500">Use secure online payment before delivery.</span>
+          </button>
+        </div>
+
+        {!pricing.customer_payfast_enabled && (
+          <div className="rounded-lg border border-yellow-100 bg-yellow-50 px-3 py-2">
+            <p className="text-xs font-semibold text-yellow-900">Pay now unavailable</p>
+            <p className="text-sm text-yellow-800">{pricing.customer_payfast_disabled_message}</p>
+          </div>
+        )}
+        {errors.payment_method && <p className="text-sm text-red-500">{errors.payment_method}</p>}
+      </div>
 
       <Select
         label="Delivery Type"
@@ -501,7 +585,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
             type="checkbox"
             checked={form.save_location}
             onChange={(e) => setField('save_location', e.target.checked)}
-            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+            className="h-4 w-4 text-water-600 focus:ring-water-500 border-gray-300 rounded"
           />
           <label htmlFor="save-location" className="ml-2 block text-sm text-gray-900">
             Save as default location for this order
@@ -577,7 +661,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
               placeholder="e.g., Home, Work, Gym"
               value={locationNameInput}
               onChange={(e) => setLocationNameInput(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-water-500 mb-4"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void saveCurrentLocationWithName()
               }}
@@ -597,7 +681,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
                 type="button"
                 onClick={() => void saveCurrentLocationWithName()}
                 disabled={!locationNameInput.trim()}
-                className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                className="flex-1 rounded-lg bg-water-600 px-4 py-2 text-sm font-medium text-white hover:bg-water-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 Save
               </button>
@@ -650,7 +734,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       />
 
       <Button type="submit" loading={loading} size="lg" className="w-full">
-        {allTanksSelected && totalPrice > 0 ? `Place Order — ${fmt(totalPrice)}` : 'Place Order'}
+        {allTanksSelected && totalPrice > 0
+          ? `${form.payment_method === 'payfast' ? 'Place Order & Pay' : 'Place Order'} — ${fmt(totalPrice)}`
+          : 'Place Order'}
       </Button>
     </form>
   )

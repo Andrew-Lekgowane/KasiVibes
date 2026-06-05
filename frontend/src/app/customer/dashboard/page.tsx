@@ -74,7 +74,7 @@ export default function CustomerDashboard(): React.JSX.Element {
           <SectionHeader
             title="Recent Orders"
             action={
-              <Link href="/customer/orders" className="text-sm text-blue-600 hover:underline">
+              <Link href="/customer/orders" className="text-sm text-water-600 hover:underline">
                 View all
               </Link>
             }

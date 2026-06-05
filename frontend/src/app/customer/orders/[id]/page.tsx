@@ -55,7 +55,7 @@ function StatusTimeline({ currentStatus }: { currentStatus: string }): React.JSX
                   'h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors',
                   done
                     ? current
-                      ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                      ? 'bg-water-600 text-white ring-4 ring-water-100'
                       : 'bg-green-500 text-white'
                     : 'bg-gray-100 text-gray-400',
                 ].join(' ')}
@@ -216,7 +216,7 @@ export default function OrderDetailPage(): React.JSX.Element {
           <Card>
             <h3 className="text-sm font-semibold text-gray-700 mb-4">Your Driver</h3>
             <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-semibold shrink-0">
+              <div className="h-10 w-10 rounded-full bg-water-600 flex items-center justify-center text-white font-semibold shrink-0">
                 {order.driver.name.charAt(0).toUpperCase()}
               </div>
               <div>
@@ -243,7 +243,7 @@ export default function OrderDetailPage(): React.JSX.Element {
               {order.status_logs.map((log) => (
                 <li key={log.id} className="flex gap-3 text-sm">
                   <div className="mt-0.5">
-                    <div className="h-2 w-2 rounded-full bg-blue-500 mt-1.5" />
+                    <div className="h-2 w-2 rounded-full bg-water-500 mt-1.5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">

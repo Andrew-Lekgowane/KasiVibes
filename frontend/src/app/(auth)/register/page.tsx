@@ -85,7 +85,7 @@ export default function RegisterPage() {
         toast.success('Registration submitted! Awaiting admin approval.')
         router.push('/login')
       } else {
-        toast.success('Welcome to WaterDrop!')
+        toast.success('Welcome to WaterDrops!')
         router.push(redirectByRole(data.user.role))
       }
     } catch (err) {
@@ -98,11 +98,19 @@ export default function RegisterPage() {
 
   return (
     <>
-      <h2 className="text-xl font-semibold text-gray-800 mb-6">Create your account</h2>
+      <div className="mb-7">
+        <p className="mb-3 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+          Get started
+        </p>
+        <h2 className="text-3xl font-black leading-tight text-navy-950">Create your account</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-500">
+          Join WaterDrops as a customer or approved delivery driver.
+        </p>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Role selector */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-lg">
+        <div className="grid grid-cols-2 gap-2 p-1 bg-water-50 rounded-lg ring-1 ring-water-100">
           {(['customer', 'driver'] as Role[]).map((r) => (
             <button
               key={r}
@@ -111,11 +119,11 @@ export default function RegisterPage() {
               className={[
                 'py-2 rounded-md text-sm font-medium transition-colors capitalize',
                 form.role === r
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700',
+                  ? 'bg-white text-water-700 shadow-sm'
+                  : 'text-gray-500 hover:text-navy-900',
               ].join(' ')}
             >
-              {r === 'customer' ? '💧 Customer' : '🚚 Driver'}
+              {r === 'customer' ? 'Customer' : 'Driver'}
             </button>
           ))}
         </div>
@@ -128,7 +136,7 @@ export default function RegisterPage() {
 
         {form.role === 'driver' && (
           <div className="pt-2 border-t border-gray-100 space-y-4">
-            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Vehicle Details</p>
+            <p className="text-xs text-water-700 font-bold uppercase tracking-[0.16em]">Vehicle Details</p>
             <Input label="Vehicle Plate" value={form.vehicle_plate} error={errors.vehicle_plate} onChange={(e) => set('vehicle_plate', e.target.value)} placeholder="e.g. ABC 123 GP" required />
             <Input label="Tank Capacity (Litres)" type="number" value={form.vehicle_capacity_liters} error={errors.vehicle_capacity_liters} onChange={(e) => set('vehicle_capacity_liters', e.target.value)} placeholder="e.g. 5000" min="500" required />
           </div>
@@ -141,7 +149,7 @@ export default function RegisterPage() {
 
       <p className="text-center text-sm text-gray-500 mt-6">
         Already have an account?{' '}
-        <Link href="/login" className="text-blue-600 font-medium hover:underline">
+        <Link href="/login" className="text-water-700 font-semibold hover:underline">
           Sign In
         </Link>
       </p>

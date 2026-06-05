@@ -37,7 +37,7 @@ export function DotsButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400
                  hover:text-gray-700 hover:bg-gray-100 transition-colors focus:outline-none
-                 focus:ring-2 focus:ring-blue-500"
+                 focus:ring-2 focus:ring-water-500"
       aria-label="More actions"
     >
       {/* Three horizontal dots */}

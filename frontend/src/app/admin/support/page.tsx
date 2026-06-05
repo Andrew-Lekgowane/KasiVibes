@@ -109,7 +109,7 @@ function ReplyModal({
             placeholder="Type your reply here…"
             maxLength={3000}
             className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg resize-none
-                       focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500
+                       focus:outline-none focus:ring-2 focus:ring-water-500 focus:border-water-500
                        placeholder:text-gray-300"
           />
           <p className="text-right text-xs text-gray-300 mt-1">{reply.length} / 3000</p>
@@ -168,7 +168,7 @@ function TicketRow({
   return (
     <div className={[
       'rounded-xl border p-4 transition-colors',
-      ticket.status === 'open' ? 'bg-blue-50/40 border-blue-100' : 'bg-white border-gray-100',
+      ticket.status === 'open' ? 'bg-water-50/40 border-water-100' : 'bg-white border-gray-100',
     ].join(' ')}>
       {/* Top row */}
       <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
@@ -210,7 +210,7 @@ function TicketRow({
           value={ticket.status}
           disabled={statusSaving}
           onChange={(e) => void handleStatusChange(e.target.value)}
-          className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+          className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-water-500 disabled:opacity-50"
         >
           {STATUS_NEXT.map((s) => (
             <option key={s.value} value={s.value}>{s.label as string}</option>
@@ -300,8 +300,8 @@ export default function AdminSupportPage(): React.JSX.Element {
               className="w-40"
             />
             {openCount > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block" />
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-water-600 bg-water-50 border border-water-100 px-2.5 py-1 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-water-500 inline-block" />
                 {openCount} open
               </span>
             )}

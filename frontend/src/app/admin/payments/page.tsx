@@ -107,7 +107,7 @@ function ReviewModal({
               href={`${API_URL}/storage/${payment.proof_file}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-water-500 hover:underline"
             >
               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
@@ -131,7 +131,7 @@ function ReviewModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder={isConfirm ? 'e.g. Payment received, thank you.' : 'e.g. Proof is unclear, please resubmit.'}
             maxLength={1000}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-gray-300"
+            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-water-500 placeholder:text-gray-300"
           />
         </div>
 
@@ -202,7 +202,7 @@ function PaymentRow({
             href={proofUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-xs text-water-500 hover:underline whitespace-nowrap"
           >
             <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
@@ -217,8 +217,8 @@ function PaymentRow({
       )}
 
       {payment.admin_note && (
-        <div className="mb-2 rounded-lg bg-blue-50 border border-blue-100 p-2">
-          <p className="text-xs font-semibold text-blue-600 mb-0.5">Admin note</p>
+        <div className="mb-2 rounded-lg bg-water-50 border border-water-100 p-2">
+          <p className="text-xs font-semibold text-water-600 mb-0.5">Admin note</p>
           <p className="text-xs text-gray-600">{payment.admin_note}</p>
         </div>
       )}

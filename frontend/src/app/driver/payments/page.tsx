@@ -11,7 +11,7 @@ import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { PlatformPaymentAccountCard } from '@/components/payments/PlatformPaymentAccountCard'
 import { driverApi, getErrorMessage } from '@/lib/api'
-import type { DriverPayment, DriverPaymentStats, PaginatedResponse, PaymentStatus } from '@/lib/types'
+import type { DriverPayment, DriverPaymentStats, PaginatedResponse, PayfastStatus, PaymentStatus } from '@/lib/types'
 import { format, formatDistanceToNow } from 'date-fns'
 import toast from 'react-hot-toast'
 
@@ -184,8 +184,8 @@ function SubmitPaymentModal({
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             disabled={cannotSubmit}
             className="w-full text-sm text-gray-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg
-                       file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700
-                       hover:file:bg-blue-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                       file:border-0 file:text-sm file:font-medium file:bg-water-50 file:text-water-700
+                       hover:file:bg-water-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <p className="text-xs text-gray-400 mt-1">JPG, PNG, or PDF — max 10 MB</p>
         </div>
@@ -221,20 +221,24 @@ function SubmitPaymentModal({
 export default function DriverPaymentsPage(): React.JSX.Element {
   const [stats, setStats]               = useState<DriverPaymentStats | null>(null)
   const [payments, setPayments]         = useState<PaginatedResponse<DriverPayment> | null>(null)
+  const [payfast, setPayfast]           = useState<PayfastStatus | null>(null)
   const [loading, setLoading]           = useState(true)
   const [error, setError]               = useState<string | null>(null)
   const [page, setPage]                 = useState(1)
   const [showSubmit, setShowSubmit]     = useState(false)
+  const [payingOnline, setPayingOnline] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [s, p] = await Promise.all([
+      const [s, p, pf] = await Promise.all([
         driverApi.paymentStats(),
         driverApi.myPayments(page),
+        driverApi.payfastStatus(),
       ])
       setStats(s)
       setPayments(p)
+      setPayfast(pf)
     } catch (e) {
       setError(getErrorMessage(e))
     } finally {
@@ -244,7 +248,59 @@ export default function DriverPaymentsPage(): React.JSX.Element {
 
   useEffect(() => { void load() }, [load])
 
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('payfast')
+    if (result === 'return') toast.success('PayFast payment received. Your balance will update once confirmation is complete.')
+    if (result === 'cancel') toast.error('PayFast payment was cancelled.')
+  }, [])
+
   const items = payments?.data ?? []
+  const remainingToPay = Math.max(0, (stats?.balance_outstanding ?? 0) - (stats?.total_pending_amount ?? 0))
+  const payfastDisabledReason =
+    remainingToPay <= 0
+      ? 'You have no payable balance right now.'
+      : !payfast?.enabled
+        ? payfast?.message
+        : undefined
+
+  async function payOnline() {
+    if (!stats || !payfast) return
+    if (!payfast.enabled) {
+      toast.error(payfast.message)
+      return
+    }
+    if (!payfast.configured) {
+      toast.error('Online payments are not fully configured yet. Please use EFT or try again later.')
+      return
+    }
+    if (remainingToPay <= 0) {
+      toast.error('You have no payable balance right now.')
+      return
+    }
+
+    setPayingOnline(true)
+    try {
+      const init = await driverApi.initiatePayfastPayment(remainingToPay)
+      const form = document.createElement('form')
+      form.method = 'POST'
+      form.action = init.action_url
+      form.style.display = 'none'
+
+      Object.entries(init.fields).forEach(([name, value]) => {
+        const input = document.createElement('input')
+        input.type = 'hidden'
+        input.name = name
+        input.value = value
+        form.appendChild(input)
+      })
+
+      document.body.appendChild(form)
+      form.submit()
+    } catch (e) {
+      toast.error(getErrorMessage(e))
+      setPayingOnline(false)
+    }
+  }
 
   return (
     <DashboardLayout title="My Payments">
@@ -272,15 +328,58 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                     </p>
                   )}
                 </div>
-                <Button
-                  onClick={() => setShowSubmit(true)}
-                  disabled={stats.balance_outstanding <= 0}
-                  title={stats.balance_outstanding <= 0 ? 'You have no outstanding balance' : undefined}
-                >
-                  Submit Payment
-                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button
+                    onClick={() => void payOnline()}
+                    loading={payingOnline}
+                    disabled={remainingToPay <= 0 || !payfast?.enabled}
+                    title={payfastDisabledReason}
+                  >
+                    Pay Online
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setShowSubmit(true)}
+                    disabled={stats.balance_outstanding <= 0}
+                    title={stats.balance_outstanding <= 0 ? 'You have no outstanding balance' : undefined}
+                  >
+                    Submit EFT Proof
+                  </Button>
+                </div>
               </div>
             </Card>
+
+            {stats.payment_warning_message && (
+              <Card className={stats.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className={['text-sm font-bold', stats.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
+                      {stats.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
+                    </p>
+                    <p className={['mt-1 text-sm', stats.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
+                      {stats.payment_warning_message}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs font-semibold text-gray-500">
+                    <p>{stats.threshold_percent}% used</p>
+                    <p>{fmt(stats.balance_outstanding)} / {fmt(stats.payment_threshold)}</p>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            {payfast && (!payfast.enabled || (payfast.enabled && !payfast.configured)) && (
+              <Card className={payfast.enabled ? 'border-water-100 bg-water-50/70' : 'border-yellow-100 bg-yellow-50/70'}>
+                <p className={['text-sm font-bold', payfast.enabled ? 'text-water-900' : 'text-yellow-900'].join(' ')}>
+                  {payfast.enabled ? 'PayFast online payments enabled' : 'PayFast online payments unavailable'}
+                </p>
+                <p className={['mt-1 text-sm', payfast.enabled ? 'text-water-800' : 'text-yellow-800'].join(' ')}>
+                  {payfast.enabled && !payfast.configured
+                    ? 'The admin has enabled PayFast, but the payment credentials still need to be configured on the server.'
+                    : payfast.message}
+                </p>
+              </Card>
+            )}
 
             <PlatformPaymentAccountCard
               amount={fmt(stats.balance_outstanding)}
@@ -333,8 +432,8 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                   </span>
                 </div>
                 {stats.latest_payment.admin_note && (
-                  <div className="mt-2 rounded-lg bg-blue-50 border border-blue-100 p-2">
-                    <p className="text-xs font-semibold text-blue-600 mb-0.5">Admin note</p>
+                  <div className="mt-2 rounded-lg bg-water-50 border border-water-100 p-2">
+                    <p className="text-xs font-semibold text-water-600 mb-0.5">Admin note</p>
                     <p className="text-xs text-gray-600">{stats.latest_payment.admin_note}</p>
                   </div>
                 )}
@@ -364,12 +463,13 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                           <div className="flex items-center gap-2 mb-0.5">
                             <span className="text-sm font-bold text-gray-900">{fmt(p.amount)}</span>
                             <Badge color={sb.color}>{sb.label}</Badge>
+                            {p.payment_method === 'payfast' && <Badge color="blue">PayFast</Badge>}
                           </div>
                           {p.driver_note && (
                             <p className="text-xs text-gray-500 italic truncate">&ldquo;{p.driver_note}&rdquo;</p>
                           )}
                           {p.admin_note && (
-                            <p className="text-xs text-blue-500 mt-0.5">Admin: {p.admin_note}</p>
+                            <p className="text-xs text-water-500 mt-0.5">Admin: {p.admin_note}</p>
                           )}
                         </div>
                         <span className="text-xs text-gray-400 shrink-0">

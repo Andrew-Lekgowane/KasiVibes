@@ -12,7 +12,7 @@ export function Card({ children, className = '', padding = true }: CardProps): R
   return (
     <div
       className={[
-        'bg-white rounded-xl border border-gray-200 shadow-sm',
+        'bg-white rounded-lg border border-water-100 shadow-card',
         padding ? 'p-5' : '',
         className,
       ].join(' ')}
@@ -34,7 +34,7 @@ interface StatCardProps {
 }
 
 const statIconClasses: Record<StatColor, string> = {
-  blue:   'bg-blue-50 text-blue-600',
+  blue:   'bg-water-50 text-water-700',
   green:  'bg-green-50 text-green-600',
   yellow: 'bg-yellow-50 text-yellow-600',
   red:    'bg-red-50 text-red-600',

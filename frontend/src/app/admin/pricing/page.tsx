@@ -151,7 +151,7 @@ export default function AdminPricingPage(): React.JSX.Element {
                             value={editPrices[tierKey] ?? ''}
                             onChange={(e) => setEditPrices((prev) => ({ ...prev, [tierKey]: e.target.value }))}
                             className="w-full pl-7 pr-3 py-2 text-sm text-right border border-gray-200 rounded-lg
-                                       focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500
+                                       focus:outline-none focus:ring-2 focus:ring-water-500 focus:border-water-500
                                        tabular-nums"
                           />
                         </div>
@@ -178,8 +178,8 @@ export default function AdminPricingPage(): React.JSX.Element {
             </Card>
 
             {/* Info */}
-            <div className="rounded-lg bg-blue-50 border border-blue-100 px-4 py-3">
-              <p className="text-sm text-blue-700">
+            <div className="rounded-lg bg-water-50 border border-water-100 px-4 py-3">
+              <p className="text-sm text-water-700">
                 <strong>How it works:</strong> When a customer places an order, the price for the selected 
                 volume is locked in. Changes to prices here only affect future orders.
               </p>

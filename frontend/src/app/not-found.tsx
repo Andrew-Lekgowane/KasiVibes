@@ -12,7 +12,7 @@ export default function NotFound(): React.JSX.Element {
         </p>
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+          className="inline-flex items-center gap-2 rounded-lg bg-water-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-water-700 transition-colors"
         >
           Go Home
         </Link>

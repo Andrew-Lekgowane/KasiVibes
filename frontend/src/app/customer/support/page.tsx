@@ -54,15 +54,15 @@ function TicketCard({ ticket }: { ticket: SupportTicket }) {
 
       {/* Admin reply */}
       {ticket.admin_reply && (
-        <div className="mt-3 rounded-lg bg-blue-50 border border-blue-100 p-3">
-          <p className="text-xs font-semibold text-blue-600 mb-1">Support Reply</p>
+        <div className="mt-3 rounded-lg bg-water-50 border border-water-100 p-3">
+          <p className="text-xs font-semibold text-water-600 mb-1">Support Reply</p>
           <p className={['text-sm text-gray-700 whitespace-pre-wrap', !expanded ? 'line-clamp-3' : ''].join(' ')}>
             {ticket.admin_reply}
           </p>
           {ticket.admin_reply.length > 200 && (
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="text-xs text-blue-500 hover:underline mt-1"
+              className="text-xs text-water-500 hover:underline mt-1"
             >
               {expanded ? 'Show less' : 'Read more'}
             </button>

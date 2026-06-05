@@ -12,8 +12,11 @@ import type {
   LoginPayload,
   MessageResponse,
   Order,
+  OrderPayfastInitiation,
   OrderStatus,
   PaginatedResponse,
+  PayfastInitiation,
+  PayfastStatus,
   PlatformSettings,
   PublicPricing,
   RegisterPayload,
@@ -90,6 +93,9 @@ export const orderApi = {
   create: (data: CreateOrderPayload): Promise<Order> =>
     api.post<Order>('/orders', data).then((r) => r.data),
 
+  initiatePayfastPayment: (orderId: number): Promise<OrderPayfastInitiation> =>
+    api.post<OrderPayfastInitiation>(`/orders/${orderId}/payfast/initiate`).then((r) => r.data),
+
   myOrders: (page = 1): Promise<PaginatedResponse<Order>> =>
     api.get<PaginatedResponse<Order>>('/orders/my', { params: { page } }).then((r) => r.data),
 
@@ -128,6 +134,12 @@ export const driverApi = {
   // Payments
   submitPayment: (data: FormData): Promise<{ message: string; payment: DriverPayment }> =>
     api.post('/driver/payments', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+
+  payfastStatus: (): Promise<PayfastStatus> =>
+    api.get<PayfastStatus>('/driver/payments/payfast/status').then((r) => r.data),
+
+  initiatePayfastPayment: (amount: number): Promise<PayfastInitiation> =>
+    api.post<PayfastInitiation>('/driver/payments/payfast/initiate', { amount }).then((r) => r.data),
 
   myPayments: (page = 1): Promise<PaginatedResponse<DriverPayment>> =>
     api.get<PaginatedResponse<DriverPayment>>('/driver/payments', { params: { page } }).then((r) => r.data),
@@ -247,7 +259,14 @@ export const adminApi = {
   getSettings: (): Promise<PlatformSettings> =>
     api.get<PlatformSettings>('/admin/settings').then((r) => r.data),
 
-  updateSettings: (payload: { commission_percent?: number; delivery_prices?: Record<string, number> }): Promise<PlatformSettings & { message: string }> =>
+  updateSettings: (payload: {
+    commission_percent?: number
+    delivery_prices?: Record<string, number>
+    payfast_enabled?: boolean
+    payfast_disabled_message?: string
+    customer_payfast_enabled?: boolean
+    customer_payfast_disabled_message?: string
+  }): Promise<PlatformSettings & { message: string; settings?: PlatformSettings }> =>
     api.patch('/admin/settings', payload).then((r) => r.data),
 
   // Support inbox

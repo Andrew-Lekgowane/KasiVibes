@@ -72,7 +72,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
             {detailUrl ? (
               <Link
                 href={detailUrl}
-                className="font-semibold text-blue-600 hover:underline"
+                className="font-semibold text-water-600 hover:underline"
               >
                 Order #{order.id}
               </Link>

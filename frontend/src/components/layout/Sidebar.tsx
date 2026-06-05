@@ -4,6 +4,7 @@ import React, { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
+import { BrandLogo } from '@/components/brand/BrandLogo'
 
 interface NavItem {
   href: string
@@ -203,21 +204,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const nav = navByRole(user.role)
 
   const sidebarContent = (
-    <aside className="flex flex-col w-64 h-full bg-white border-r border-gray-200">
+    <aside className="flex flex-col w-64 h-full bg-white/95 border-r border-water-100 backdrop-blur">
       {/* Brand */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-gray-100">
-        <div className="flex items-center gap-2">
-          <div className="p-2 bg-blue-600 rounded-lg shrink-0">
-            <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-            </svg>
-          </div>
-          <span className="font-bold text-gray-800 text-sm">WaterDrop</span>
-        </div>
+      <div className="flex items-center justify-between px-5 py-5 border-b border-water-100">
+        <BrandLogo size="sm" />
         {/* Close button — mobile only */}
         <button
           onClick={onClose}
-          className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+          className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-navy-900 hover:bg-water-50"
           aria-label="Close menu"
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -227,9 +221,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </div>
 
       {/* User info */}
-      <div className="px-5 py-4 border-b border-gray-100">
-        <p className="text-sm font-medium text-gray-800 truncate">{user.name}</p>
-        <p className="text-xs text-gray-400 capitalize">{user.role}</p>
+      <div className="px-5 py-4 border-b border-water-100">
+        <p className="text-sm font-semibold text-navy-950 truncate">{user.name}</p>
+        <p className="text-xs font-medium text-water-700 capitalize">{user.role}</p>
       </div>
 
       {/* Navigation */}
@@ -242,13 +236,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               href={item.href}
               onClick={onClose}
               className={[
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors',
                 active
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800',
+                  ? 'bg-water-50 text-water-700 ring-1 ring-water-100'
+                  : 'text-gray-600 hover:bg-water-50 hover:text-navy-900',
               ].join(' ')}
             >
-              <span className={active ? 'text-blue-600' : 'text-gray-400'}>
+              <span className={active ? 'text-water-600' : 'text-gray-400'}>
                 {item.icon}
               </span>
               {item.label}
@@ -258,7 +252,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </nav>
 
       {/* Logout */}
-      <div className="px-3 py-3 border-t border-gray-100">
+      <div className="px-3 py-3 border-t border-water-100">
         <button
           onClick={logout}
           className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"

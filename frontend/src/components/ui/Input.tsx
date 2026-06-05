@@ -3,16 +3,16 @@ import React from 'react'
 // ─── Shared classes ───────────────────────────────────────────────────────────
 
 const baseInput =
-  'w-full rounded-lg border px-3 py-2 text-sm transition-colors ' +
-  'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ' +
+  'w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-navy-900 shadow-sm transition-colors ' +
+  'placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-water-400 focus:border-water-500 ' +
   'disabled:bg-gray-50 disabled:text-gray-400'
 
 const errorBorder   = 'border-red-400 focus:ring-red-400'
-const defaultBorder = 'border-gray-300'
+const defaultBorder = 'border-water-100'
 
 function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }): React.JSX.Element {
   return (
-    <label htmlFor={htmlFor} className="text-sm font-medium text-gray-700">
+    <label htmlFor={htmlFor} className="text-sm font-semibold text-navy-900">
       {children}
     </label>
   )
@@ -23,7 +23,7 @@ function FieldError({ message }: { message: string }): React.JSX.Element {
 }
 
 function FieldHelper({ message }: { message: string }): React.JSX.Element {
-  return <p className="text-xs text-gray-400">{message}</p>
+  return <p className="text-xs text-gray-500">{message}</p>
 }
 
 // ─── Input ───────────────────────────────────────────────────────────────────
