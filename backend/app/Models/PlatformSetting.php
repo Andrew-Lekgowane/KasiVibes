@@ -24,12 +24,20 @@ class PlatformSetting extends Model
         'platform_fee',         // legacy (kept for back-compat; no longer used in calcs)
         'delivery_prices',
         'commission_percent',
+        'payfast_enabled',
+        'payfast_disabled_message',
+        'customer_payfast_enabled',
+        'customer_payfast_disabled_message',
     ];
 
     protected $casts = [
-        'platform_fee'        => 'decimal:2',
-        'delivery_prices'     => 'array',
-        'commission_percent'  => 'decimal:2',
+        'platform_fee'              => 'decimal:2',
+        'delivery_prices'           => 'array',
+        'commission_percent'        => 'decimal:2',
+        'payfast_enabled'           => 'boolean',
+        'payfast_disabled_message'  => 'string',
+        'customer_payfast_enabled'  => 'boolean',
+        'customer_payfast_disabled_message' => 'string',
     ];
 
     // ─── Commission percent ──────────────────────────────────────────────────
@@ -54,6 +62,64 @@ class PlatformSetting extends Model
             static::create([
                 'commission_percent' => $percent,
                 'delivery_prices'    => self::DEFAULT_DELIVERY_PRICES,
+            ]);
+        }
+    }
+
+    public static function isPayfastEnabled(): bool
+    {
+        return (bool) (static::first()?->payfast_enabled ?? false);
+    }
+
+    public static function getPayfastDisabledMessage(): string
+    {
+        return static::first()?->payfast_disabled_message
+            ?? 'Online payments are temporarily disabled for maintenance. Please use EFT or try again later.';
+    }
+
+    public static function setPayfastAvailability(bool $enabled, ?string $message = null): void
+    {
+        $row = static::first();
+        $payload = [
+            'payfast_enabled' => $enabled,
+            'payfast_disabled_message' => $message ?: self::getPayfastDisabledMessage(),
+        ];
+
+        if ($row) {
+            $row->update($payload);
+        } else {
+            static::create($payload + [
+                'delivery_prices'    => self::DEFAULT_DELIVERY_PRICES,
+                'commission_percent' => self::DEFAULT_COMMISSION_PERCENT,
+            ]);
+        }
+    }
+
+    public static function isCustomerPayfastEnabled(): bool
+    {
+        return (bool) (static::first()?->customer_payfast_enabled ?? false);
+    }
+
+    public static function getCustomerPayfastDisabledMessage(): string
+    {
+        return static::first()?->customer_payfast_disabled_message
+            ?? 'Online customer payments are temporarily disabled for maintenance. Please choose pay on delivery.';
+    }
+
+    public static function setCustomerPayfastAvailability(bool $enabled, ?string $message = null): void
+    {
+        $row = static::first();
+        $payload = [
+            'customer_payfast_enabled' => $enabled,
+            'customer_payfast_disabled_message' => $message ?: self::getCustomerPayfastDisabledMessage(),
+        ];
+
+        if ($row) {
+            $row->update($payload);
+        } else {
+            static::create($payload + [
+                'delivery_prices'    => self::DEFAULT_DELIVERY_PRICES,
+                'commission_percent' => self::DEFAULT_COMMISSION_PERCENT,
             ]);
         }
     }

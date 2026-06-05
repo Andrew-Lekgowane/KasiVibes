@@ -18,6 +18,8 @@ use App\Http\Controllers\SupportController;
 // Public routes
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login',    [AuthController::class, 'login']);
+Route::post('/payments/payfast/notify', [PaymentController::class, 'payfastNotify']);
+Route::post('/orders/payfast/notify', [OrderController::class, 'payfastNotify']);
 
 Route::get('/ping', function () {
     return response()->json([
@@ -31,6 +33,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me',      [AuthController::class, 'me']);
+    Route::patch('/auth/locations', [AuthController::class, 'updateLocations']);
 
     // ─── Feedback (any authenticated role) ──────────────────────────────────
     Route::post('/feedback', [FeedbackController::class, 'store']);
@@ -48,6 +51,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/orders',          [OrderController::class, 'store']);
         Route::get('/orders/my',        [OrderController::class, 'myOrders']);
         Route::get('/orders/{order}',   [OrderController::class, 'show']);
+        Route::post('/orders/{order}/payfast/initiate', [OrderController::class, 'initiatePayfast']);
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
     });
 
@@ -64,6 +68,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Payments — driver signals payment to admin
         Route::post('/driver/payments',                 [PaymentController::class, 'store']);
+        Route::get('/driver/payments/payfast/status',   [PaymentController::class, 'payfastStatus']);
+        Route::post('/driver/payments/payfast/initiate',[PaymentController::class, 'initiatePayfast']);
         Route::get('/driver/payments',                  [PaymentController::class, 'myPayments']);
         Route::get('/driver/payments/stats',            [PaymentController::class, 'myStats']);
     });

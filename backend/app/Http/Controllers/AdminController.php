@@ -170,7 +170,11 @@ class AdminController extends Controller
      * Payload shape:
      *   {
      *     "delivery_prices": {"500": 50, "1000": 90, ...},   // optional
-     *     "commission_percent": 12.5                           // optional
+     *     "commission_percent": 12.5,                          // optional
+     *     "payfast_enabled": true,                             // optional
+     *     "payfast_disabled_message": "Maintenance message",    // optional
+     *     "customer_payfast_enabled": true,                     // optional
+     *     "customer_payfast_disabled_message": "Message"        // optional
      *   }
      */
     public function updateSettings(Request $request): JsonResponse
@@ -179,6 +183,10 @@ class AdminController extends Controller
             'delivery_prices'    => ['sometimes', 'array'],
             'delivery_prices.*'  => ['numeric', 'min:0', 'max:999999'],
             'commission_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'payfast_enabled'    => ['sometimes', 'boolean'],
+            'payfast_disabled_message' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'customer_payfast_enabled' => ['sometimes', 'boolean'],
+            'customer_payfast_disabled_message' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
         try {
@@ -194,9 +202,23 @@ class AdminController extends Controller
                 );
             }
 
+            if (array_key_exists('payfast_enabled', $validated) || array_key_exists('payfast_disabled_message', $validated)) {
+                $response += $this->adminService->updatePayfastAvailability(
+                    (bool) ($validated['payfast_enabled'] ?? $this->adminService->getPlatformSettings()['payfast_enabled']),
+                    $validated['payfast_disabled_message'] ?? null
+                );
+            }
+
+            if (array_key_exists('customer_payfast_enabled', $validated) || array_key_exists('customer_payfast_disabled_message', $validated)) {
+                $response += $this->adminService->updateCustomerPayfastAvailability(
+                    (bool) ($validated['customer_payfast_enabled'] ?? $this->adminService->getPlatformSettings()['customer_payfast_enabled']),
+                    $validated['customer_payfast_disabled_message'] ?? null
+                );
+            }
+
             if ($response === []) {
                 return response()->json([
-                    'message' => 'Nothing to update. Provide delivery_prices and/or commission_percent.',
+                    'message' => 'Nothing to update. Provide delivery_prices, commission_percent, or PayFast settings.',
                 ], 422);
             }
 

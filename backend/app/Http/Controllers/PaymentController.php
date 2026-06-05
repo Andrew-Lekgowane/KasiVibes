@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
+use App\Models\User;
 use App\Services\DriverPolicyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
@@ -18,6 +21,97 @@ class PaymentController extends Controller
     ) {}
 
     // ─── Driver ───────────────────────────────────────────────────────────────
+
+    public function payfastStatus(): JsonResponse
+    {
+        return response()->json([
+            'enabled' => PlatformSetting::isPayfastEnabled(),
+            'message' => PlatformSetting::getPayfastDisabledMessage(),
+            'sandbox' => (bool) config('payfast.sandbox'),
+            'configured' => $this->payfastIsConfigured(),
+        ]);
+    }
+
+    public function initiatePayfast(Request $request): JsonResponse
+    {
+        if (!PlatformSetting::isPayfastEnabled()) {
+            return response()->json([
+                'message' => PlatformSetting::getPayfastDisabledMessage(),
+            ], 423);
+        }
+
+        if (!$this->payfastIsConfigured()) {
+            return response()->json([
+                'message' => 'Online payments are not fully configured yet. Please use EFT or try again later.',
+            ], 503);
+        }
+
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $user = $request->user();
+        $balance = $this->driverBalance($user);
+
+        if ($balance['outstanding'] <= 0) {
+            return response()->json([
+                'message' => 'You have no outstanding balance to pay.',
+                'errors' => ['amount' => ['You do not owe the system anything right now.']],
+            ], 422);
+        }
+
+        if ($balance['remaining_to_submit'] <= 0) {
+            return response()->json([
+                'message' => 'You already have pending payments covering your outstanding balance.',
+                'errors' => ['amount' => ['Please wait for your pending payment to clear before starting another payment.']],
+            ], 422);
+        }
+
+        $amount = round((float) $validated['amount'], 2);
+
+        if ($amount > $balance['remaining_to_submit'] + 0.01) {
+            return response()->json([
+                'message' => sprintf('You can pay at most R %.2f right now.', $balance['remaining_to_submit']),
+                'errors' => ['amount' => ['Amount exceeds the balance still payable after pending payments.']],
+            ], 422);
+        }
+
+        $payment = DriverPayment::create([
+            'driver_id' => $user->id,
+            'amount' => $amount,
+            'payment_method' => 'payfast',
+            'external_reference' => $this->newPaymentReference($user),
+            'driver_note' => 'PayFast online payment initiated.',
+        ]);
+
+        $frontendUrl = rtrim((string) config('payfast.frontend_url'), '/');
+        $backendUrl = rtrim((string) config('payfast.backend_url'), '/');
+
+        $fields = [
+            'merchant_id' => (string) config('payfast.merchant_id'),
+            'merchant_key' => (string) config('payfast.merchant_key'),
+            'return_url' => $frontendUrl . '/driver/payments?payfast=return',
+            'cancel_url' => $frontendUrl . '/driver/payments?payfast=cancel',
+            'notify_url' => $backendUrl . '/api/payments/payfast/notify',
+            'name_first' => $this->splitFirstName($user->name),
+            'name_last' => $this->splitLastName($user->name),
+            'email_address' => $user->email,
+            'm_payment_id' => $payment->external_reference,
+            'amount' => number_format($amount, 2, '.', ''),
+            'item_name' => 'WaterDrops driver commission payment',
+            'item_description' => 'Payment towards outstanding WaterDrops platform commission.',
+            'custom_int1' => (string) $payment->id,
+        ];
+
+        $fields['signature'] = $this->generatePayfastSignature($fields);
+
+        return response()->json([
+            'action_url' => (bool) config('payfast.sandbox') ? config('payfast.sandbox_url') : config('payfast.live_url'),
+            'fields' => $fields,
+            'payment' => $payment,
+            'message' => 'Redirecting to PayFast.',
+        ], 201);
+    }
 
     /**
      * Driver signals a payment, with optional proof file.
@@ -31,23 +125,8 @@ class PaymentController extends Controller
         ]);
 
         $user = $request->user();
-
-        // ── Guard 1: Driver must actually owe something ─────────────────────
-        // Use all-time balance (total owed − total confirmed paid) so it
-        // always matches what the earnings page shows as "outstanding".
-        $deliveredOrders = $user->ordersAsDriver()
-            ->where('status', 'delivered')
-            ->get(['id', 'platform_fee', 'updated_at']);
-
-        $totalOwed = (float) $deliveredOrders->sum(
-            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
-        );
-
-        $confirmedPaid = (float) DriverPayment::where('driver_id', $user->id)
-            ->where('status', 'confirmed')
-            ->sum('amount');
-
-        $outstanding = max(0.0, round($totalOwed - $confirmedPaid, 2));
+        $balance = $this->driverBalance($user);
+        $outstanding = $balance['outstanding'];
 
         if ($outstanding <= 0) {
             return response()->json([
@@ -62,11 +141,8 @@ class PaymentController extends Controller
         // Any pending (unreviewed) submissions should be subtracted from what
         // the driver can still submit. This stops the same owed amount from
         // being claimed twice while the admin is still reviewing.
-        $pendingAmount = (float) DriverPayment::where('driver_id', $user->id)
-            ->where('status', 'pending')
-            ->sum('amount');
-
-        $remainingToSubmit = max(0.0, $outstanding - $pendingAmount);
+        $pendingAmount = $balance['pending_amount'];
+        $remainingToSubmit = $balance['remaining_to_submit'];
 
         if ($remainingToSubmit <= 0) {
             return response()->json([
@@ -104,6 +180,7 @@ class PaymentController extends Controller
         $payment = DriverPayment::create([
             'driver_id'       => $user->id,
             'amount'          => $validated['amount'],
+            'payment_method'  => 'manual',
             'driver_note'     => $validated['driver_note'] ?? null,
             'proof_file'      => $proofPath,
             'proof_file_type' => $proofType,
@@ -113,6 +190,69 @@ class PaymentController extends Controller
             'message' => 'Payment submitted. Admin will review it shortly.',
             'payment' => $payment,
         ], 201);
+    }
+
+    public function payfastNotify(Request $request): JsonResponse
+    {
+        $payload = $request->all();
+        $reference = (string) ($payload['m_payment_id'] ?? '');
+        $signature = (string) ($payload['signature'] ?? '');
+
+        if ($reference === '' || $signature === '') {
+            Log::warning('PayFast ITN missing reference or signature.', ['payload' => $payload]);
+            return response()->json(['message' => 'Invalid notification.'], 400);
+        }
+
+        if (!$this->payfastSignatureMatches($payload, $signature)) {
+            Log::warning('PayFast ITN signature mismatch.', ['reference' => $reference]);
+            return response()->json(['message' => 'Invalid signature.'], 400);
+        }
+
+        $payment = DriverPayment::where('external_reference', $reference)
+            ->where('payment_method', 'payfast')
+            ->first();
+
+        if (!$payment) {
+            Log::warning('PayFast ITN payment not found.', ['reference' => $reference]);
+            return response()->json(['message' => 'Payment not found.'], 404);
+        }
+
+        $gross = round((float) ($payload['amount_gross'] ?? $payload['amount'] ?? 0), 2);
+        if (abs($gross - (float) $payment->amount) > 0.01) {
+            Log::warning('PayFast ITN amount mismatch.', [
+                'reference' => $reference,
+                'expected' => $payment->amount,
+                'received' => $gross,
+            ]);
+            return response()->json(['message' => 'Amount mismatch.'], 400);
+        }
+
+        $paymentStatus = strtoupper((string) ($payload['payment_status'] ?? ''));
+
+        DB::transaction(function () use ($payment, $payload, $paymentStatus) {
+            if ($paymentStatus === 'COMPLETE' && $payment->status !== 'confirmed') {
+                $payment->update([
+                    'status' => 'confirmed',
+                    'provider_reference' => $payload['pf_payment_id'] ?? null,
+                    'provider_payload' => $payload,
+                    'admin_note' => 'Automatically confirmed by PayFast.',
+                    'reviewed_at' => Carbon::now(),
+                    'paid_at' => Carbon::now(),
+                ]);
+
+                $payment->loadMissing('driver');
+                if ($payment->driver) {
+                    $this->driverPolicy->recomputeDriverState($payment->driver);
+                }
+            } else {
+                $payment->update([
+                    'provider_reference' => $payload['pf_payment_id'] ?? $payment->provider_reference,
+                    'provider_payload' => $payload,
+                ]);
+            }
+        });
+
+        return response()->json(['message' => 'OK']);
     }
 
     /**
@@ -151,7 +291,7 @@ class PaymentController extends Controller
             fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
         );
         $confirmedPaid  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
-        $pendingAmount  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'pending')->sum('amount');
+        $pendingAmount  = $this->pendingSubmittedAmount($user->id);
         $confirmedCount = DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->count();
         $pendingCount   = DriverPayment::where('driver_id', $user->id)->where('status', 'pending')->count();
         $rejectedCount  = DriverPayment::where('driver_id', $user->id)->where('status', 'rejected')->count();
@@ -218,6 +358,9 @@ class PaymentController extends Controller
         $latestPayment = DriverPayment::where('driver_id', $user->id)
             ->orderBy('created_at', 'desc')
             ->first();
+        $threshold = $this->driverPolicy->getMinimumPaymentThreshold($user);
+        $thresholdPercent = $threshold > 0 ? min(100, round(($outstanding / $threshold) * 100)) : 0;
+        $paymentWarning = $this->paymentWarning($outstanding, $threshold);
 
         return response()->json([
             // Balance — current cycle (resets after each confirmed payment)
@@ -229,6 +372,11 @@ class PaymentController extends Controller
             'total_confirmed_paid'  => $confirmedPaid,
             'total_pending_amount'  => $pendingAmount,
             'balance_outstanding'   => $outstanding,        // real payable amount
+            'payment_threshold'      => $threshold,
+            'threshold_percent'      => $thresholdPercent,
+            'payment_warning_level'  => $paymentWarning['level'],
+            'payment_warning_message'=> $paymentWarning['message'],
+            'is_payment_blocked'     => $outstanding >= $threshold,
             'last_confirmed_at'     => $lastConfirmedAt,
             // Payment counts
             'confirmed_count'       => $confirmedCount,
@@ -382,5 +530,139 @@ class PaymentController extends Controller
         $payment->delete();
 
         return response()->json(['message' => 'Payment record deleted.']);
+    }
+
+    /**
+     * @return array{total_owed: float, confirmed_paid: float, pending_amount: float, outstanding: float, remaining_to_submit: float}
+     */
+    private function driverBalance(User $user): array
+    {
+        $deliveredOrders = $user->ordersAsDriver()
+            ->where('status', 'delivered')
+            ->get(['id', 'platform_fee', 'updated_at']);
+
+        $totalOwed = (float) $deliveredOrders->sum(
+            fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
+        );
+
+        $confirmedPaid = (float) DriverPayment::where('driver_id', $user->id)
+            ->where('status', 'confirmed')
+            ->sum('amount');
+
+        $pendingAmount = $this->pendingSubmittedAmount($user->id);
+
+        $outstanding = max(0.0, round($totalOwed - $confirmedPaid, 2));
+
+        return [
+            'total_owed' => $totalOwed,
+            'confirmed_paid' => $confirmedPaid,
+            'pending_amount' => $pendingAmount,
+            'outstanding' => $outstanding,
+            'remaining_to_submit' => max(0.0, round($outstanding - $pendingAmount, 2)),
+        ];
+    }
+
+    private function payfastIsConfigured(): bool
+    {
+        return trim((string) config('payfast.merchant_id')) !== ''
+            && trim((string) config('payfast.merchant_key')) !== '';
+    }
+
+    private function pendingSubmittedAmount(int $driverId): float
+    {
+        return (float) DriverPayment::where('driver_id', $driverId)
+            ->where('status', 'pending')
+            ->where(function ($query) {
+                $query->where('payment_method', 'manual')
+                    ->orWhereNotNull('provider_reference');
+            })
+            ->sum('amount');
+    }
+
+    /**
+     * PayFast signs non-empty fields in the exact payload order. The optional
+     * passphrase is appended only server-side and is never returned by the API.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function generatePayfastSignature(array $data): string
+    {
+        unset($data['signature']);
+
+        $pairs = [];
+        foreach ($data as $key => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $pairs[] = $key . '=' . urlencode(trim((string) $value));
+        }
+
+        $passphrase = trim((string) config('payfast.passphrase'));
+        if ($passphrase !== '') {
+            $pairs[] = 'passphrase=' . urlencode($passphrase);
+        }
+
+        return md5(implode('&', $pairs));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function payfastSignatureMatches(array $payload, string $providedSignature): bool
+    {
+        return hash_equals($this->generatePayfastSignature($payload), $providedSignature);
+    }
+
+    private function splitFirstName(string $name): string
+    {
+        $parts = preg_split('/\s+/', trim($name)) ?: [];
+        return $parts[0] ?? 'Driver';
+    }
+
+    private function splitLastName(string $name): string
+    {
+        $parts = preg_split('/\s+/', trim($name)) ?: [];
+        return count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'WaterDrops';
+    }
+
+    private function newPaymentReference(User $user): string
+    {
+        do {
+            $reference = 'WD-' . $user->id . '-' . Str::upper(Str::random(12));
+        } while (DriverPayment::where('external_reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    /**
+     * @return array{level: string, message: string|null}
+     */
+    private function paymentWarning(float $outstanding, float $threshold): array
+    {
+        if ($threshold <= 0 || $outstanding <= 0) {
+            return ['level' => 'none', 'message' => null];
+        }
+
+        if ($outstanding >= $threshold) {
+            return [
+                'level' => 'blocked',
+                'message' => sprintf(
+                    'You have reached your R %.2f payment limit. Please pay your outstanding balance before accepting more orders.',
+                    $threshold
+                ),
+            ];
+        }
+
+        if ($outstanding >= ($threshold * 0.75)) {
+            return [
+                'level' => 'near_limit',
+                'message' => sprintf(
+                    'You are getting close to your R %.2f payment limit. Paying soon will keep your account ready for new orders.',
+                    $threshold
+                ),
+            ];
+        }
+
+        return ['level' => 'none', 'message' => null];
     }
 }

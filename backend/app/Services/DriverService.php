@@ -226,9 +226,16 @@ class DriverService
 
         $platformFeePending = (float) DriverPayment::where('driver_id', $driver->id)
             ->where('status', 'pending')
+            ->where(function ($query) {
+                $query->where('payment_method', 'manual')
+                    ->orWhereNotNull('provider_reference');
+            })
             ->sum('amount');
 
         $platformFeeOutstanding = max(0.0, round($platformFeeOwed - $platformFeePaid, 2));
+        $threshold = $this->driverPolicy->getMinimumPaymentThreshold($driver);
+        $thresholdPercent = $threshold > 0 ? min(100, round(($platformFeeOutstanding / $threshold) * 100)) : 0;
+        $paymentWarning = $this->paymentWarning($platformFeeOutstanding, $threshold);
 
         // Per-tier breakdown from the snapshotted prices (so fee/price
         // changes don't rewrite what the driver sees here either).
@@ -258,11 +265,48 @@ class DriverService
             'platform_fee_paid'         => $platformFeePaid,
             'platform_fee_pending'      => $platformFeePending,
             'platform_fee_outstanding'  => $platformFeeOutstanding,
+            'payment_threshold'         => $threshold,
+            'threshold_percent'         => $thresholdPercent,
+            'payment_warning_level'     => $paymentWarning['level'],
+            'payment_warning_message'   => $paymentWarning['message'],
+            'is_payment_blocked'        => $platformFeeOutstanding >= $threshold,
             // True when everything owed has been paid and approved.
             'all_settled'               => $platformFeeOutstanding <= 0.0 && $platformFeeOwed > 0.0,
             'total_earnings'            => $totalEarnings,
             'net_earnings'              => max(0.0, $totalEarnings - $platformFeeOwed),
             'breakdown'                 => $breakdown,
         ];
+    }
+
+    /**
+     * @return array{level: string, message: string|null}
+     */
+    private function paymentWarning(float $outstanding, float $threshold): array
+    {
+        if ($threshold <= 0 || $outstanding <= 0) {
+            return ['level' => 'none', 'message' => null];
+        }
+
+        if ($outstanding >= $threshold) {
+            return [
+                'level' => 'blocked',
+                'message' => sprintf(
+                    'You have reached your R %.2f payment limit. Please pay your outstanding balance before accepting more orders.',
+                    $threshold
+                ),
+            ];
+        }
+
+        if ($outstanding >= ($threshold * 0.75)) {
+            return [
+                'level' => 'near_limit',
+                'message' => sprintf(
+                    'You are getting close to your R %.2f payment limit. Paying soon will keep your account ready for new orders.',
+                    $threshold
+                ),
+            ];
+        }
+
+        return ['level' => 'none', 'message' => null];
     }
 }

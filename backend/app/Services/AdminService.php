@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AdminService
@@ -280,6 +282,10 @@ class AdminService
             'delivery_prices'     => PlatformSetting::getDeliveryPrices(),
             'volume_tiers'        => PlatformSetting::VOLUME_TIERS,
             'commission_percent'  => PlatformSetting::getCommissionPercent(),
+            'payfast_enabled'     => PlatformSetting::isPayfastEnabled(),
+            'payfast_disabled_message' => PlatformSetting::getPayfastDisabledMessage(),
+            'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
+            'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
         ];
     }
 
@@ -328,6 +334,40 @@ class AdminService
         ];
     }
 
+    public function updatePayfastAvailability(bool $enabled, ?string $message = null): array
+    {
+        if (!Schema::hasColumns('platform_settings', ['payfast_enabled', 'payfast_disabled_message'])) {
+            throw ValidationException::withMessages([
+                'payfast' => ['PayFast settings are not installed yet. Please run the latest database migrations, then try again.'],
+            ]);
+        }
+
+        PlatformSetting::setPayfastAvailability($enabled, $message);
+
+        return [
+            'payfast_enabled' => PlatformSetting::isPayfastEnabled(),
+            'payfast_disabled_message' => PlatformSetting::getPayfastDisabledMessage(),
+            'message' => $enabled ? 'PayFast payments enabled.' : 'PayFast payments disabled.',
+        ];
+    }
+
+    public function updateCustomerPayfastAvailability(bool $enabled, ?string $message = null): array
+    {
+        if (!Schema::hasColumns('platform_settings', ['customer_payfast_enabled', 'customer_payfast_disabled_message'])) {
+            throw ValidationException::withMessages([
+                'customer_payfast' => ['Customer payment settings are not installed yet. Please run the latest database migrations, then try again.'],
+            ]);
+        }
+
+        PlatformSetting::setCustomerPayfastAvailability($enabled, $message);
+
+        return [
+            'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
+            'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
+            'message' => $enabled ? 'Customer PayFast payments enabled.' : 'Customer PayFast payments disabled.',
+        ];
+    }
+
     /**
      * All approved drivers with their delivery counts and platform commission
      * owed. Commission owed per order is always the snapshot that was locked
@@ -354,6 +394,18 @@ class AdminService
             $totalGross   = (float) $deliveredOrders->sum(
                 fn ($o) => $o->price !== null ? (float) $o->price : 0.0
             );
+            $totalPaid = (float) DriverPayment::where('driver_id', $driver->id)
+                ->where('status', 'confirmed')
+                ->sum('amount');
+            $totalPending = (float) DriverPayment::where('driver_id', $driver->id)
+                ->where('status', 'pending')
+                ->where(function ($query) {
+                    $query->where('payment_method', 'manual')
+                        ->orWhereNotNull('provider_reference');
+                })
+                ->sum('amount');
+            $outstanding = max(0.0, round($totalFeeOwed - $totalPaid, 2));
+            $threshold = $this->driverPolicy->getMinimumPaymentThreshold($driver);
 
             return [
                 'driver_id'            => $driver->id,
@@ -364,13 +416,22 @@ class AdminService
                 'total_deliveries'     => $deliveries,
                 'total_gross'          => $totalGross,
                 'total_fee_owed'       => $totalFeeOwed,
+                'total_fee_paid'       => $totalPaid,
+                'total_fee_pending'    => $totalPending,
+                'total_fee_outstanding'=> $outstanding,
+                'payment_threshold'    => $threshold,
+                'threshold_percent'    => $threshold > 0 ? min(100, round(($outstanding / $threshold) * 100)) : 0,
+                'is_payment_blocked'   => $outstanding >= $threshold,
             ];
-        })->sortByDesc('total_fee_owed')->values();
+        })->sortByDesc('total_fee_outstanding')->values();
 
         return [
             'drivers'                   => $rows,
             'commission_percent'        => PlatformSetting::getCommissionPercent(),
-            'total_outstanding'         => $rows->sum('total_fee_owed'),
+            'total_owed'                => $rows->sum('total_fee_owed'),
+            'total_paid'                => $rows->sum('total_fee_paid'),
+            'total_pending'             => $rows->sum('total_fee_pending'),
+            'total_outstanding'         => $rows->sum('total_fee_outstanding'),
         ];
     }
 

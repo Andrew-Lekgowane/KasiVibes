@@ -8,6 +8,7 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class OrderService
@@ -32,6 +33,7 @@ class OrderService
      *   lng?: float|null,
      *   save_location?: bool|null,
      *   notes?: string|null
+     *   payment_method?: string|null
      * } $data
      */
     public function create(User $customer, array $data): Order
@@ -63,6 +65,27 @@ class OrderService
             $totalPrice += $price;
         }
 
+        $paymentMethod = $data['payment_method'] ?? Order::PAYMENT_METHOD_DELIVERY;
+        if (!in_array($paymentMethod, [Order::PAYMENT_METHOD_DELIVERY, Order::PAYMENT_METHOD_PAYFAST], true)) {
+            $paymentMethod = Order::PAYMENT_METHOD_DELIVERY;
+        }
+
+        if ($paymentMethod === Order::PAYMENT_METHOD_PAYFAST && !PlatformSetting::isCustomerPayfastEnabled()) {
+            throw ValidationException::withMessages([
+                'payment_method' => [PlatformSetting::getCustomerPayfastDisabledMessage()],
+            ]);
+        }
+
+        $paymentPayload = [];
+        if (Schema::hasColumns('orders', ['payment_method', 'payment_status'])) {
+            $paymentPayload = [
+                'payment_method' => $paymentMethod,
+                'payment_status' => $paymentMethod === Order::PAYMENT_METHOD_PAYFAST
+                    ? Order::PAYMENT_STATUS_PENDING
+                    : Order::PAYMENT_STATUS_UNPAID,
+            ];
+        }
+
         $order = Order::create([
             'customer_id'     => $customer->id,
             'quantity_liters' => $totalQty,
@@ -75,7 +98,7 @@ class OrderService
             'notes'           => $data['notes'] ?? null,
             'price'           => round($totalPrice, 2),
             'items'           => $lineItems,
-        ]);
+        ] + $paymentPayload);
 
         if (!empty($data['save_location']) && isset($data['lat'], $data['lng'])) {
             $customer->update([
@@ -101,6 +124,8 @@ class OrderService
             'prices'             => PlatformSetting::getDeliveryPrices(),
             'tiers'              => PlatformSetting::VOLUME_TIERS,
             'commission_percent' => PlatformSetting::getCommissionPercent(),
+            'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
+            'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
         ];
     }
 

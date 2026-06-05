@@ -26,6 +26,7 @@ class CreateOrderRequest extends FormRequest
             'lng'             => ['nullable', 'numeric', 'between:-180,180'],
             'save_location'   => ['nullable', 'boolean'],
             'notes'           => ['nullable', 'string', 'max:1000'],
+            'payment_method'  => ['nullable', Rule::in(['pay_on_delivery', 'payfast'])],
         ];
     }
 

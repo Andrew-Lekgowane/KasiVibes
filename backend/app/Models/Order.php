@@ -23,6 +23,12 @@ class Order extends Model
         'platform_fee',
         'price',
         'items',
+        'payment_method',
+        'payment_status',
+        'payment_reference',
+        'payment_provider_reference',
+        'payment_provider_payload',
+        'paid_at',
     ];
 
     protected $appends = [
@@ -36,6 +42,8 @@ class Order extends Model
         'platform_fee' => 'decimal:2',
         'price'        => 'decimal:2',
         'items'        => 'array',
+        'payment_provider_payload' => 'array',
+        'paid_at'      => 'datetime',
     ];
 
     // Status constants
@@ -48,6 +56,14 @@ class Order extends Model
     // Delivery type constants
     const TYPE_ASAP      = 'asap';
     const TYPE_SCHEDULED = 'scheduled';
+
+    const PAYMENT_METHOD_DELIVERY = 'pay_on_delivery';
+    const PAYMENT_METHOD_PAYFAST  = 'payfast';
+
+    const PAYMENT_STATUS_UNPAID  = 'unpaid';
+    const PAYMENT_STATUS_PENDING = 'pending';
+    const PAYMENT_STATUS_PAID    = 'paid';
+    const PAYMENT_STATUS_FAILED  = 'failed';
 
     public function customer()
     {

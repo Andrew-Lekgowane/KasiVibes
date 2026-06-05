@@ -11,6 +11,10 @@ class DriverPayment extends Model
     protected $fillable = [
         'driver_id',
         'amount',
+        'payment_method',
+        'external_reference',
+        'provider_reference',
+        'provider_payload',
         'status',
         'proof_file',
         'proof_file_type',
@@ -18,11 +22,14 @@ class DriverPayment extends Model
         'admin_note',
         'reviewed_by',
         'reviewed_at',
+        'paid_at',
     ];
 
     protected $casts = [
-        'reviewed_at' => 'datetime',
-        'amount'      => 'float',
+        'reviewed_at'       => 'datetime',
+        'paid_at'           => 'datetime',
+        'provider_payload'  => 'array',
+        'amount'            => 'float',
     ];
 
     public function driver()
