@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { Pagination } from '@/components/ui/Pagination'
 import { adminApi, getErrorMessage } from '@/lib/api'
 import type { AdminDriverFees, PlatformSettings } from '@/lib/types'
 
@@ -87,6 +88,7 @@ export default function AdminFeesPage(): React.JSX.Element {
   const [savingCustomerPayfast, setSavingCustomerPayfast] = useState(false)
   const [payfastMessage, setPayfastMessage] = useState('')
   const [customerPayfastMessage, setCustomerPayfastMessage] = useState('')
+  const [driverFeePage, setDriverFeePage] = useState(1)
 
   // Commission edit modal
   const [editCommission, setEditCommission] = useState(false)
@@ -99,6 +101,7 @@ export default function AdminFeesPage(): React.JSX.Element {
         setSettings(platformSettings)
         setPayfastMessage(platformSettings.payfast_disabled_message)
         setCustomerPayfastMessage(platformSettings.customer_payfast_disabled_message)
+        setDriverFeePage(1)
       })
       .catch((e) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false))
@@ -150,6 +153,15 @@ export default function AdminFeesPage(): React.JSX.Element {
       setSavingCustomerPayfast(false)
     }
   }
+
+  const driverFeePageSize = 6
+  const driverFees = data?.drivers ?? []
+  const driverFeeLastPage = Math.max(1, Math.ceil(driverFees.length / driverFeePageSize))
+  const currentDriverFeePage = Math.min(driverFeePage, driverFeeLastPage)
+  const pagedDriverFees = driverFees.slice(
+    (currentDriverFeePage - 1) * driverFeePageSize,
+    currentDriverFeePage * driverFeePageSize,
+  )
 
   return (
     <DashboardLayout title="Platform Fees">
@@ -296,7 +308,7 @@ export default function AdminFeesPage(): React.JSX.Element {
             )}
 
             {/* ── Stats ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="sticky-page-summary grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <StatCard
                 label="Total Outstanding"
                 value={fmt(data.total_outstanding)}
@@ -350,7 +362,7 @@ export default function AdminFeesPage(): React.JSX.Element {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {data.drivers.map((d) => (
+                      {pagedDriverFees.map((d) => (
                         <tr key={d.driver_id} className="hover:bg-gray-50 transition-colors">
                           <td className="px-5 py-3.5">
                             <p className="font-medium text-gray-800">{d.name}</p>
@@ -380,6 +392,15 @@ export default function AdminFeesPage(): React.JSX.Element {
                       </tr>
                     </tfoot>
                   </table>
+                  <div className="border-t border-gray-100 px-5 py-4">
+                    <Pagination
+                      currentPage={currentDriverFeePage}
+                      lastPage={driverFeeLastPage}
+                      total={driverFees.length}
+                      onPrev={() => setDriverFeePage((page) => Math.max(1, page - 1))}
+                      onNext={() => setDriverFeePage((page) => Math.min(driverFeeLastPage, page + 1))}
+                    />
+                  </div>
                 </div>
               )}
             </Card>

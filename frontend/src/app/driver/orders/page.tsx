@@ -5,13 +5,14 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { OrderCard } from '@/components/orders/OrderCard'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useAvailableOrders } from '@/hooks/useOrders'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import toast from 'react-hot-toast'
 
 export default function DriverOrdersPage() {
-  const { data, loading, refresh } = useAvailableOrders()
+  const { data, loading, page, setPage, refresh } = useAvailableOrders()
 
   const [pendingId,  setPendingId]  = useState<number | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -63,7 +64,6 @@ export default function DriverOrdersPage() {
               <OrderCard
                 key={order.id}
                 order={order}
-                showNavigation
                 actions={
                   <Button size="sm" onClick={() => requestAccept(order.id)}>
                     Accept Order
@@ -71,6 +71,15 @@ export default function DriverOrdersPage() {
                 }
               />
             ))}
+            {data && (
+              <Pagination
+                currentPage={data.current_page}
+                lastPage={data.last_page}
+                total={data.total}
+                onPrev={() => setPage(page - 1)}
+                onNext={() => setPage(page + 1)}
+              />
+            )}
           </div>
         )}
       </div>

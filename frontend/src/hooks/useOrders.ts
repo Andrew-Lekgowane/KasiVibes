@@ -15,12 +15,6 @@ interface PaginatedHookResult {
   refresh: () => void
 }
 
-interface UnpagedHookResult {
-  data: PaginatedResponse<Order> | null
-  loading: boolean
-  refresh: () => void
-}
-
 // ─── Customer: own orders ────────────────────────────────────────────────────
 
 export function useMyOrders(): PaginatedHookResult {
@@ -47,14 +41,15 @@ export function useMyOrders(): PaginatedHookResult {
 
 // ─── Driver: available (pending) orders ──────────────────────────────────────
 
-export function useAvailableOrders(): UnpagedHookResult {
+export function useAvailableOrders(): PaginatedHookResult {
   const [data,    setData]    = useState<PaginatedResponse<Order> | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const [page,    setPage]    = useState<number>(1)
 
-  const fetch = useCallback(async (): Promise<void> => {
+  const fetch = useCallback(async (p: number): Promise<void> => {
     setLoading(true)
     try {
-      const result = await driverApi.availableOrders()
+      const result = await driverApi.availableOrders(p)
       setData(result)
     } catch (err) {
       toast.error(getErrorMessage(err))
@@ -63,21 +58,22 @@ export function useAvailableOrders(): UnpagedHookResult {
     }
   }, [])
 
-  useEffect(() => { void fetch() }, [fetch])
+  useEffect(() => { void fetch(page) }, [page, fetch])
 
-  return { data, loading, refresh: fetch }
+  return { data, loading, page, setPage, refresh: () => fetch(page) }
 }
 
 // ─── Driver: own accepted/active orders ──────────────────────────────────────
 
-export function useDriverOrders(): UnpagedHookResult {
+export function useDriverOrders(): PaginatedHookResult {
   const [data,    setData]    = useState<PaginatedResponse<Order> | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const [page,    setPage]    = useState<number>(1)
 
-  const fetch = useCallback(async (): Promise<void> => {
+  const fetch = useCallback(async (p: number): Promise<void> => {
     setLoading(true)
     try {
-      const result = await driverApi.myOrders()
+      const result = await driverApi.myOrders(p)
       setData(result)
     } catch (err) {
       toast.error(getErrorMessage(err))
@@ -86,7 +82,7 @@ export function useDriverOrders(): UnpagedHookResult {
     }
   }, [])
 
-  useEffect(() => { void fetch() }, [fetch])
+  useEffect(() => { void fetch(page) }, [page, fetch])
 
-  return { data, loading, refresh: fetch }
+  return { data, loading, page, setPage, refresh: () => fetch(page) }
 }

@@ -1,9 +1,12 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { Card, StatCard } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { Pagination } from '@/components/ui/Pagination'
 import { PlatformPaymentAccountCard } from '@/components/payments/PlatformPaymentAccountCard'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { DriverEarnings } from '@/lib/types'
@@ -13,9 +16,11 @@ function fmt(amount: number) {
 }
 
 export default function DriverEarningsPage(): React.JSX.Element {
+  const router = useRouter()
   const [data, setData]       = useState<DriverEarnings | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState<string | null>(null)
+  const [breakdownPage, setBreakdownPage] = useState(1)
 
   useEffect(() => {
     driverApi.getEarnings()
@@ -23,6 +28,15 @@ export default function DriverEarningsPage(): React.JSX.Element {
       .catch((e) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false))
   }, [])
+
+  const breakdownPageSize = 6
+  const breakdown = data?.breakdown ?? []
+  const breakdownLastPage = Math.max(1, Math.ceil(breakdown.length / breakdownPageSize))
+  const currentBreakdownPage = Math.min(breakdownPage, breakdownLastPage)
+  const pagedBreakdown = breakdown.slice(
+    (currentBreakdownPage - 1) * breakdownPageSize,
+    currentBreakdownPage * breakdownPageSize,
+  )
 
   return (
     <DashboardLayout title="Earnings">
@@ -127,6 +141,12 @@ export default function DriverEarningsPage(): React.JSX.Element {
               reference="Your driver name or phone number"
             />
 
+            <div className="flex justify-end">
+              <Button onClick={() => router.push('/driver/payments')}>
+                Go to My Payments
+              </Button>
+            </div>
+
             {/* ── Stats row ── */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <StatCard
@@ -177,7 +197,7 @@ export default function DriverEarningsPage(): React.JSX.Element {
                 </div>
               ) : (
                 <div className="divide-y divide-gray-50">
-                  {data.breakdown.map((row) => (
+                  {pagedBreakdown.map((row) => (
                     <div key={row.quantity} className="flex items-center justify-between px-5 py-3">
                       <div>
                         <p className="text-sm font-medium text-gray-800">
@@ -192,6 +212,17 @@ export default function DriverEarningsPage(): React.JSX.Element {
                       </span>
                     </div>
                   ))}
+                  {breakdownLastPage > 1 && (
+                    <div className="px-5 pb-3">
+                      <Pagination
+                        currentPage={currentBreakdownPage}
+                        lastPage={breakdownLastPage}
+                        total={breakdown.length}
+                        onPrev={() => setBreakdownPage((page) => Math.max(1, page - 1))}
+                        onNext={() => setBreakdownPage((page) => Math.min(breakdownLastPage, page + 1))}
+                      />
+                    </div>
+                  )}
 
                   {/* Total row */}
                   <div className="flex items-center justify-between px-5 py-3 bg-gray-50">

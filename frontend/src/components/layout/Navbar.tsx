@@ -15,7 +15,7 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
 
   return (
     <>
-      <header className="h-14 bg-white/90 border-b border-water-100 backdrop-blur flex items-center justify-between px-4 shrink-0">
+      <header className="h-14 bg-white border-b border-water-100 flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           {/* Hamburger — mobile only */}
           <button

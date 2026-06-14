@@ -10,6 +10,7 @@ interface OrderCardProps {
   actions?: React.ReactNode
   /** When true, the order ID becomes a link to the customer detail page */
   linkToDetail?: boolean
+  /** Reveals exact delivery navigation only while a driver is actively delivering. */
   showNavigation?: boolean
 }
 
@@ -28,7 +29,6 @@ function getGoogleMapsUrl(destinationLat: number, destinationLng: number, origin
 }
 
 export function OrderCard({ order, actions, linkToDetail = false, showNavigation = false }: OrderCardProps): React.JSX.Element {
-  // Check if we have valid coordinates for navigation
   const destinationLat = order.lat != null ? Number(order.lat) : null
   const destinationLng = order.lng != null ? Number(order.lng) : null
   const originLat = order.driver?.driver_profile?.current_lat != null ? Number(order.driver.driver_profile.current_lat) : null
@@ -46,7 +46,9 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
     && !Number.isNaN(originLat)
     && !Number.isNaN(originLng)
 
-  const canNavigate = showNavigation && hasDestination
+  const canRevealExactLocation = showNavigation && order.status === 'in_progress'
+  const canNavigate = canRevealExactLocation && hasDestination
+  const canShowCustomerName = Boolean(order.customer && (linkToDetail || order.status === 'in_progress'))
   
   const detailUrl = linkToDetail ? `/customer/orders/${order.id}` : null
 
@@ -64,10 +66,10 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
   }
 
   return (
-    <Card className="hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+    <Card className="hover:shadow-water">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         {/* Left — order info */}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             {detailUrl ? (
               <Link
@@ -82,7 +84,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
             <OrderStatusBadge status={order.status} />
           </div>
 
-          <p className="text-sm text-gray-600 mb-1">
+          <p className="text-sm leading-6 text-gray-600 mb-1">
             <span className="font-medium">{order.quantity_liters.toLocaleString()} L</span>
             {order.items && order.items.length > 1 && (
               <span className="text-gray-400"> ({order.items.length} tanks: {order.items.map((it) => `${it.quantity_liters.toLocaleString()} L`).join(' + ')})</span>
@@ -99,17 +101,17 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
             )}
           </p>
 
-          <p className="text-sm text-gray-500 truncate max-w-xs">
-            {order.address || 'No delivery address provided'}
+          <p className="max-w-full truncate text-sm font-medium text-gray-600 sm:max-w-xs">
+            {order.address || 'No place name provided'}
           </p>
 
-          {hasDestination && (
+          {canRevealExactLocation && hasDestination && (
             <p className="text-xs text-gray-400 mt-1">
               Coordinates: {destinationLat.toFixed(6)}, {destinationLng.toFixed(6)}
             </p>
           )}
 
-          {order.notes && (
+          {canRevealExactLocation && order.notes && (
             <p className="text-xs text-gray-400 mt-1 italic truncate max-w-xs">
               &ldquo;{order.notes}&rdquo;
             </p>
@@ -117,7 +119,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
         </div>
 
         {/* Right — meta */}
-        <div className="text-right text-xs text-gray-400 shrink-0">
+        <div className="text-left text-xs text-gray-400 shrink-0 sm:text-right">
           <p>{format(new Date(order.created_at), 'dd MMM yyyy')}</p>
           {order.driver && (
             <p className="mt-1 text-gray-500">
@@ -125,7 +127,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
               <span className="font-medium text-gray-700">{order.driver.name}</span>
             </p>
           )}
-          {order.customer && (
+          {canShowCustomerName && order.customer && (
             <p className="mt-1 text-gray-500">
               Customer:{' '}
               <span className="font-medium text-gray-700">{order.customer.name}</span>
@@ -135,12 +137,12 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
       </div>
 
       {(canNavigate || actions || detailUrl) && (
-        <div className="mt-4 flex gap-2 flex-wrap">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {canNavigate && (
             <button
               type="button"
               onClick={openGoogleMaps}
-              className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+              className="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition sm:w-auto"
             >
               Navigate
             </button>
@@ -148,7 +150,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
           {detailUrl && (
             <Link
               href={detailUrl}
-              className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+              className="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition sm:w-auto"
             >
               View
             </Link>

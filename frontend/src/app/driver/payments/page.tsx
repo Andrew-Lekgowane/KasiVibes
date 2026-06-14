@@ -119,7 +119,7 @@ function SubmitPaymentModal({
   const cannotSubmit = balanceOwed <= 0 || remainingToSubmit <= 0
 
   return (
-    <Modal open={open} onClose={onClose} title="Submit Payment" maxWidth="sm">
+    <Modal open={open} onClose={onClose} title="Submit EFT Payment Proof" maxWidth="lg">
       <div className="space-y-4">
         <p className="text-sm text-gray-500 -mt-1">
           Signal to the admin that you have made a payment towards your outstanding balance.
@@ -128,7 +128,6 @@ function SubmitPaymentModal({
         <PlatformPaymentAccountCard
           amount={fmt(balanceOwed)}
           reference="Your driver name or phone number"
-          compact
         />
 
         {balanceOwed <= 0 && (
@@ -330,6 +329,7 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button
+                    variant="secondary"
                     onClick={() => void payOnline()}
                     loading={payingOnline}
                     disabled={remainingToPay <= 0 || !payfast?.enabled}
@@ -338,10 +338,10 @@ export default function DriverPaymentsPage(): React.JSX.Element {
                     Pay Online
                   </Button>
                   <Button
-                    variant="secondary"
                     onClick={() => setShowSubmit(true)}
                     disabled={stats.balance_outstanding <= 0}
                     title={stats.balance_outstanding <= 0 ? 'You have no outstanding balance' : undefined}
+                    className="shadow-water"
                   >
                     Submit EFT Proof
                   </Button>

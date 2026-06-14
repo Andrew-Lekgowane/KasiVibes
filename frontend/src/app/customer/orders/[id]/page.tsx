@@ -42,38 +42,38 @@ function StatusTimeline({ currentStatus }: { currentStatus: string }): React.JSX
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex w-full items-start">
       {STATUS_STEPS.map((step, i) => {
         const done    = i <= activeIndex
         const current = i === activeIndex
 
         return (
           <React.Fragment key={step}>
-            <div className="flex flex-col items-center gap-1">
+            <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
               <div
                 className={[
-                  'h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors',
+                  'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-colors sm:h-7 sm:w-7 sm:text-xs',
                   done
                     ? current
-                      ? 'bg-water-600 text-white ring-4 ring-water-100'
+                      ? 'bg-water-600 text-white ring-2 ring-water-100 sm:ring-4'
                       : 'bg-green-500 text-white'
                     : 'bg-gray-100 text-gray-400',
                 ].join(' ')}
               >
                 {done && !current ? (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-3 w-3 sm:h-4 sm:w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                   </svg>
                 ) : (
                   i + 1
                 )}
               </div>
-              <span className={['text-xs whitespace-nowrap', done ? 'text-gray-700 font-medium' : 'text-gray-400'].join(' ')}>
+              <span className={['max-w-[4.75rem] text-center text-[10px] leading-tight sm:max-w-none sm:text-xs sm:whitespace-nowrap', done ? 'text-gray-700 font-medium' : 'text-gray-400'].join(' ')}>
                 {STEP_LABELS[step]}
               </span>
             </div>
             {i < STATUS_STEPS.length - 1 && (
-              <div className={['flex-1 h-0.5 mb-5 mx-1', i < activeIndex ? 'bg-green-400' : 'bg-gray-100'].join(' ')} />
+              <div className={['mt-2.5 h-px w-5 shrink-0 sm:mt-3.5 sm:h-0.5 sm:flex-1 sm:w-auto sm:mx-1', i < activeIndex ? 'bg-green-400' : 'bg-gray-100'].join(' ')} />
             )}
           </React.Fragment>
         )
@@ -113,12 +113,14 @@ export default function OrderDetailPage(): React.JSX.Element {
   if (loading) return <DashboardLayout title="Order Details"><PageLoader /></DashboardLayout>
   if (!order)  return <DashboardLayout title="Order Details"><p className="text-gray-500">Order not found.</p></DashboardLayout>
 
+  const showDriverPhone = order.status !== 'delivered' && order.status !== 'cancelled'
+
   return (
     <DashboardLayout title={`Order #${order.id}`}>
-      <div className="max-w-2xl mx-auto space-y-5">
+      <div className="mx-auto max-w-2xl space-y-5 pb-6">
 
         {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-semibold text-gray-800">Order #{order.id}</h2>
             <p className="text-sm text-gray-400 mt-0.5">
@@ -141,14 +143,14 @@ export default function OrderDetailPage(): React.JSX.Element {
 
         {/* Timeline */}
         <Card>
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Delivery Progress</h3>
+          <h3 className="mb-3 text-sm font-semibold text-gray-700 sm:mb-4">Delivery Progress</h3>
           <StatusTimeline currentStatus={order.status} />
         </Card>
 
         {/* Order info */}
         <Card>
           <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Details</h3>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-gray-400">Total Quantity</dt>
               <dd className="font-medium text-gray-800">{order.quantity_liters.toLocaleString()} L</dd>
@@ -160,7 +162,7 @@ export default function OrderDetailPage(): React.JSX.Element {
               </dd>
             </div>
             {order.items && order.items.length > 1 && (
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <dt className="text-gray-400 mb-1">Tank Breakdown</dt>
                 <dd>
                   <ul className="space-y-1">
@@ -185,14 +187,14 @@ export default function OrderDetailPage(): React.JSX.Element {
               </div>
             )}
             {order.scheduled_at && (
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <dt className="text-gray-400">Scheduled For</dt>
                 <dd className="font-medium text-gray-800">
                   {format(new Date(order.scheduled_at), 'dd MMM yyyy, HH:mm')}
                 </dd>
               </div>
             )}
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <dt className="text-gray-400">Delivery Address</dt>
               <dd className="font-medium text-gray-800">
                 {order.address ?? (
@@ -203,7 +205,7 @@ export default function OrderDetailPage(): React.JSX.Element {
               </dd>
             </div>
             {order.notes && (
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <dt className="text-gray-400">Notes</dt>
                 <dd className="text-gray-600 italic">&ldquo;{order.notes}&rdquo;</dd>
               </div>
@@ -219,9 +221,11 @@ export default function OrderDetailPage(): React.JSX.Element {
               <div className="h-10 w-10 rounded-full bg-water-600 flex items-center justify-center text-white font-semibold shrink-0">
                 {order.driver.name.charAt(0).toUpperCase()}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="font-medium text-gray-800">{order.driver.name}</p>
-                <p className="text-sm text-gray-400">{order.driver.phone}</p>
+                {showDriverPhone && order.driver.phone && (
+                  <p className="text-sm text-gray-400">{order.driver.phone}</p>
+                )}
                 {order.driver.driver_profile && (
                   <div className="flex gap-2 mt-1">
                     <Badge color="gray">{order.driver.driver_profile.vehicle_plate}</Badge>
@@ -263,31 +267,31 @@ export default function OrderDetailPage(): React.JSX.Element {
           </Card>
         )}
 
-<ConfirmModal
-        open={cancelConfirm}
-        title="Cancel this order?"
-        message="Cancelling will mark this order as cancelled and notify the driver/admin. This cannot be undone."
-        confirmLabel="Yes, Cancel Order"
-        variant="danger"
-        loading={cancelling}
-        onConfirm={async () => {
-          if (!order) return
-          setCancelling(true)
-          try {
-            await orderApi.cancel(order.id)
-            toast.success('Order cancelled successfully.')
-            await fetchOrder()
-          } catch (err) {
-            toast.error(getErrorMessage(err))
-          } finally {
-            setCancelling(false)
-            setCancelConfirm(false)
-          }
-        }}
-        onCancel={() => setCancelConfirm(false)}
-      />
+        <ConfirmModal
+          open={cancelConfirm}
+          title="Cancel this order?"
+          message="Cancelling will mark this order as cancelled and notify the driver/admin. This cannot be undone."
+          confirmLabel="Yes, Cancel Order"
+          variant="danger"
+          loading={cancelling}
+          onConfirm={async () => {
+            if (!order) return
+            setCancelling(true)
+            try {
+              await orderApi.cancel(order.id)
+              toast.success('Order cancelled successfully.')
+              await fetchOrder()
+            } catch (err) {
+              toast.error(getErrorMessage(err))
+            } finally {
+              setCancelling(false)
+              setCancelConfirm(false)
+            }
+          }}
+          onCancel={() => setCancelConfirm(false)}
+        />
 
-      <Button variant="secondary" onClick={() => router.push('/customer/orders')}>
+        <Button variant="secondary" onClick={() => router.push('/customer/orders')}>
           ← Back to Orders
         </Button>
       </div>

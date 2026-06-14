@@ -12,8 +12,8 @@ export function Card({ children, className = '', padding = true }: CardProps): R
   return (
     <div
       className={[
-        'bg-white rounded-lg border border-water-100 shadow-card',
-        padding ? 'p-5' : '',
+        'bg-white rounded-lg border border-water-100/80 shadow-card transition-shadow',
+        padding ? 'p-4 sm:p-5' : '',
         className,
       ].join(' ')}
     >
@@ -45,15 +45,15 @@ const statIconClasses: Record<StatColor, string> = {
 export function StatCard({ label, value, icon, color = 'blue' }: StatCardProps): React.JSX.Element {
   return (
     <Card>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3 sm:gap-4">
         {icon && (
           <div className={['p-3 rounded-lg shrink-0', statIconClasses[color]].join(' ')}>
             {icon}
           </div>
         )}
-        <div>
+        <div className="min-w-0">
           <p className="text-sm text-gray-500">{label}</p>
-          <p className="text-2xl font-bold text-gray-800">{value}</p>
+          <p className="text-xl font-bold text-gray-800 sm:text-2xl break-words">{value}</p>
         </div>
       </div>
     </Card>

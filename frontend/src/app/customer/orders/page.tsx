@@ -16,13 +16,13 @@ export default function CustomerOrdersPage(): React.JSX.Element {
 
   return (
     <DashboardLayout title="My Orders">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="space-y-5">
+        <div className="sticky-page-summary flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-gray-500">
             {data ? `${data.total} total order${data.total !== 1 ? 's' : ''}` : ''}
           </p>
-          <Link href="/customer/orders/new">
-            <Button size="sm">+ New Order</Button>
+          <Link href="/customer/orders/new" className="w-full sm:w-auto">
+            <Button size="sm" className="w-full sm:w-auto">+ New Order</Button>
           </Link>
         </div>
 
@@ -41,7 +41,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
           />
         ) : (
           <>
-            <div className="space-y-3">
+            <div className="space-y-3 pt-1">
               {orders.map((order) => (
                 <OrderCard key={order.id} order={order} linkToDetail />
               ))}

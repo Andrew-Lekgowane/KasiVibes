@@ -98,6 +98,7 @@ export interface User {
   phone: string
   role: UserRole
   driver_profile?: DriverProfile
+  default_location_name?: string | null
   default_latitude?: number | null
   default_longitude?: number | null
   saved_locations?: SavedLocation[]
@@ -166,6 +167,7 @@ export interface RegisterPayload {
   password_confirmation: string
   phone: string
   role: 'customer' | 'driver'
+  default_location_name?: string
   vehicle_plate?: string
   vehicle_capacity_liters?: number
 }
@@ -180,7 +182,7 @@ export interface CreateOrderPayload {
   delivery_type: DeliveryType
   payment_method?: CustomerPaymentMethod
   scheduled_at?: string
-  address?: string
+  address: string
   lat?: number
   lng?: number
   notes?: string

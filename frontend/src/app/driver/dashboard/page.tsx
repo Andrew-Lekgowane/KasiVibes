@@ -5,6 +5,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { Card, StatCard, EmptyState, SectionHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { OrderCard } from '@/components/orders/OrderCard'
 import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
@@ -53,7 +54,13 @@ const ACTION_CONFIG: Record<
 export default function DriverDashboard(): React.JSX.Element {
   const { user } = useAuth()
 
-  const { data: available, loading: loadingAvailable, refresh: refreshAvailable } = useAvailableOrders()
+  const {
+    data: available,
+    loading: loadingAvailable,
+    page: availablePage,
+    setPage: setAvailablePage,
+    refresh: refreshAvailable,
+  } = useAvailableOrders()
   const { data: mine,      loading: loadingMine,      refresh: refreshMine      } = useDriverOrders()
 
   const myOrders   = mine?.data ?? []
@@ -110,44 +117,46 @@ export default function DriverDashboard(): React.JSX.Element {
   return (
     <DashboardLayout title="Driver Dashboard">
       <div className="space-y-6">
-        {/* Welcome */}
-        <div>
-          <h2 className="text-xl font-semibold text-gray-800">
-            Hello, {user?.name?.split(' ')[0]}
-          </h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {totalAvail > 0
-              ? `${totalAvail} order${totalAvail > 1 ? 's' : ''} available to accept.`
-              : 'No available orders right now.'}
-          </p>
-        </div>
+        <div className="sticky-page-summary space-y-4">
+          {/* Welcome */}
+          <div>
+            <h2 className="text-xl font-semibold text-gray-800">
+              Hello, {user?.name?.split(' ')[0]}
+            </h2>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {totalAvail > 0
+                ? `${totalAvail} order${totalAvail > 1 ? 's' : ''} available to accept.`
+                : 'No available orders right now.'}
+            </p>
+          </div>
 
-        {paymentStats?.payment_warning_message && (
-          <Card className={paymentStats.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <p className={['text-sm font-bold', paymentStats.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
-                  {paymentStats.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
-                </p>
-                <p className={['mt-1 text-sm', paymentStats.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
-                  {paymentStats.payment_warning_message}
-                </p>
+          {paymentStats?.payment_warning_message && (
+            <Card className={paymentStats.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <p className={['text-sm font-bold', paymentStats.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
+                    {paymentStats.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
+                  </p>
+                  <p className={['mt-1 text-sm', paymentStats.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
+                    {paymentStats.payment_warning_message}
+                  </p>
+                </div>
+                <div className="text-right text-xs font-semibold text-gray-500">
+                  <p>{paymentStats.threshold_percent}% used</p>
+                  <p>
+                    {`R ${paymentStats.balance_outstanding.toFixed(2)}`} / {`R ${paymentStats.payment_threshold.toFixed(2)}`}
+                  </p>
+                </div>
               </div>
-              <div className="text-right text-xs font-semibold text-gray-500">
-                <p>{paymentStats.threshold_percent}% used</p>
-                <p>
-                  {`R ${paymentStats.balance_outstanding.toFixed(2)}`} / {`R ${paymentStats.payment_threshold.toFixed(2)}`}
-                </p>
-              </div>
-            </div>
-          </Card>
-        )}
+            </Card>
+          )}
 
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <StatCard label="Available Orders"  value={totalAvail}    color="yellow" />
-          <StatCard label="Active Deliveries" value={active.length} color="blue"   />
-          <StatCard label="Delivered"         value={delivered}     color="green"  />
+          {/* Stats */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCard label="Available Orders"  value={totalAvail}    color="yellow" />
+            <StatCard label="Active Deliveries" value={active.length} color="blue"   />
+            <StatCard label="Delivered"         value={delivered}     color="green"  />
+          </div>
         </div>
 
         {/* Active deliveries */}
@@ -228,6 +237,15 @@ export default function DriverDashboard(): React.JSX.Element {
                   }
                 />
               ))}
+              {available && (
+                <Pagination
+                  currentPage={available.current_page}
+                  lastPage={available.last_page}
+                  total={available.total}
+                  onPrev={() => setAvailablePage(availablePage - 1)}
+                  onNext={() => setAvailablePage(availablePage + 1)}
+                />
+              )}
             </div>
           )}
         </div>

@@ -20,6 +20,7 @@ interface FormState {
   password: string
   password_confirmation: string
   role: Role
+  default_location_name: string
   vehicle_plate: string
   vehicle_capacity_liters: string
 }
@@ -36,6 +37,7 @@ export default function RegisterPage() {
     password:                '',
     password_confirmation:   '',
     role:                    'customer',
+    default_location_name:   '',
     vehicle_plate:           '',
     vehicle_capacity_liters: '',
   })
@@ -53,6 +55,9 @@ export default function RegisterPage() {
     if (form.password.length < 8) e.password = 'Password must be at least 8 characters.'
     if (form.password !== form.password_confirmation) {
       e.password_confirmation = 'Passwords do not match.'
+    }
+    if (form.role === 'customer' && !form.default_location_name.trim()) {
+      e.default_location_name = 'Place or area name is required.'
     }
     if (form.role === 'driver') {
       if (!form.vehicle_plate)           e.vehicle_plate           = 'Vehicle plate is required.'
@@ -75,6 +80,7 @@ export default function RegisterPage() {
         password:                form.password,
         password_confirmation:   form.password_confirmation,
         role:                    form.role,
+        default_location_name:   form.role === 'customer' ? form.default_location_name.trim() : undefined,
         vehicle_plate:           form.role === 'driver' ? form.vehicle_plate : undefined,
         vehicle_capacity_liters: form.role === 'driver' ? Number(form.vehicle_capacity_liters) : undefined,
       })
@@ -133,6 +139,17 @@ export default function RegisterPage() {
         <Input label="Phone"  type="tel"    value={form.phone} error={errors.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+27 71 234 5678" required />
         <Input label="Password" type="password" value={form.password} error={errors.password} onChange={(e) => set('password', e.target.value)} required />
         <Input label="Confirm Password" type="password" value={form.password_confirmation} error={errors.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required />
+
+        {form.role === 'customer' && (
+          <Input
+            label="Place / Area Name"
+            value={form.default_location_name}
+            error={errors.default_location_name}
+            onChange={(e) => set('default_location_name', e.target.value)}
+            placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+            required
+          />
+        )}
 
         {form.role === 'driver' && (
           <div className="pt-2 border-t border-gray-100 space-y-4">

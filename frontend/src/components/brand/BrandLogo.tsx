@@ -26,15 +26,20 @@ export function BrandLogo({ compact = false, inverse = false, size = 'md' }: Bra
       >
         <svg className={classes.icon} viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
-            d="M12 2.75C9.4 6.03 5.75 10.27 5.75 14.2a6.25 6.25 0 0 0 12.5 0C18.25 10.27 14.6 6.03 12 2.75Z"
+            d="M9.25 3.4C7.15 6.05 4.2 9.5 4.2 12.68a5.05 5.05 0 0 0 10.1 0C14.3 9.5 11.35 6.05 9.25 3.4Z"
             fill="currentColor"
           />
           <path
-            d="M9.3 14.15a3.24 3.24 0 0 0 5.73 2.08M15.05 12.45 12 7.9l-3.05 4.55a3.03 3.03 0 1 0 6.1 0Z"
+            d="M15.85 8.15c-1.55 1.96-3.72 4.5-3.72 6.84a3.72 3.72 0 1 0 7.44 0c0-2.34-2.17-4.88-3.72-6.84Z"
+            fill="currentColor"
+            opacity="0.92"
+          />
+          <path
+            d="M7.05 12.65a2.34 2.34 0 0 0 4.12 1.5M11.08 11.42 9.25 8.68l-1.84 2.74a1.83 1.83 0 1 0 3.67 0ZM14.45 15.02a1.68 1.68 0 0 0 2.98 1.08"
             stroke={inverse ? '#0A4AD8' : 'white'}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth="1.7"
+            strokeWidth="1.45"
           />
         </svg>
       </div>

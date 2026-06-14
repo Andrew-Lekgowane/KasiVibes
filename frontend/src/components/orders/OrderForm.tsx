@@ -115,12 +115,19 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
     const savedLat = user.default_latitude != null ? Number(user.default_latitude) : null
     const savedLng = user.default_longitude != null ? Number(user.default_longitude) : null
+    const defaultLocationName = user.default_location_name?.trim() ?? ''
+    const hasSavedCoordinates =
+      savedLat !== null
+      && savedLng !== null
+      && !Number.isNaN(savedLat)
+      && !Number.isNaN(savedLng)
 
-    if (savedLat !== null && savedLng !== null && !Number.isNaN(savedLat) && !Number.isNaN(savedLng)) {
+    if (hasSavedCoordinates || defaultLocationName) {
       setForm((prev) => ({
         ...prev,
-        lat: savedLat,
-        lng: savedLng,
+        lat: hasSavedCoordinates ? savedLat : prev.lat,
+        lng: hasSavedCoordinates ? savedLng : prev.lng,
+        address: prev.address || defaultLocationName,
       }))
     }
     setSavedLocationLoaded(true)
@@ -241,6 +248,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       })
 
       setUser(updated)
+      setField('address', newLocation.name)
       setLocationNameInput('')
       setShowLocationNameModal(false)
       setActiveSavedLocationId(newLocation.id)
@@ -253,6 +261,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   function loadSavedLocation(location: SavedLocation): void {
     setField('lat', location.latitude)
     setField('lng', location.longitude)
+    setField('address', location.name)
     setActiveSavedLocationId(location.id)
     setSavedLocationLoaded(true)
     toast.success(`Loaded location: ${location.name}`)
@@ -284,6 +293,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     })
     if (form.lat === null || form.lng === null) {
       e.location = 'Select a delivery location using the map or current location button.'
+    }
+    if (!form.address.trim()) {
+      e.address = 'Enter the place or area name for this delivery.'
     }
     if (form.delivery_type === 'scheduled' && !form.scheduled_at) {
       e.scheduled_at = 'A date and time is required for scheduled deliveries.'
@@ -323,7 +335,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         items: form.tanks.map((t) => ({ quantity_liters: t.quantity_liters })),
         delivery_type: form.delivery_type,
         payment_method: form.payment_method,
-        ...(form.address.trim() ? { address: form.address.trim() } : {}),
+        address: form.address.trim(),
         ...(form.lat !== null && { lat: form.lat }),
         ...(form.lng !== null && { lng: form.lng }),
         ...(form.notes         && { notes: form.notes }),
@@ -658,7 +670,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Save Location</h3>
             <input
               type="text"
-              placeholder="e.g., Home, Work, Gym"
+              placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
               value={locationNameInput}
               onChange={(e) => setLocationNameInput(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-water-500 mb-4"
@@ -719,11 +731,12 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       )}
 
       <Input
-        label="Delivery Address"
+        label="Place / Area Name"
         value={form.address}
         error={errors.address}
-        placeholder="e.g. 12 Main Street, Township"
+        placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
         onChange={(e) => setField('address', e.target.value)}
+        required
       />
 
       <Textarea

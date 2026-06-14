@@ -13,6 +13,41 @@
 }
 
 @layer components {
+  .sticky-page-summary {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    isolation: isolate;
+    margin: -1rem -1rem 1.5rem;
+    padding: 1rem;
+    border-bottom: 1px solid rgba(186, 223, 255, 0.72);
+    background: #f7fcff;
+    box-shadow: 0 10px 24px rgba(7, 53, 154, 0.08);
+  }
+
+  .sticky-page-summary::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -4rem;
+    height: 4rem;
+    z-index: -1;
+    background: #f7fcff;
+  }
+
+  @media (min-width: 640px) {
+    .sticky-page-summary {
+      margin: -1.5rem -1.5rem 1.75rem;
+      padding: 1.5rem;
+    }
+
+    .sticky-page-summary::before {
+      top: -5rem;
+      height: 5rem;
+    }
+  }
+
   .water-brush {
     position: relative;
     isolation: isolate;

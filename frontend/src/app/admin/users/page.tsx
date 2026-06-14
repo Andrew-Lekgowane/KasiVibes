@@ -40,8 +40,10 @@ type DeletePending = { userId: number; name: string } | null
 function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => void }) {
   const [user,    setUser]    = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [ordersPage, setOrdersPage] = useState(1)
 
   useEffect(() => {
+    setOrdersPage(1)
     adminApi.getUser(userId)
       .then(setUser)
       .catch((err) => toast.error(getErrorMessage(err)))
@@ -49,6 +51,13 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
   }, [userId])
 
   const orders: Order[] = user?.orders_as_customer ?? user?.orders_as_driver ?? []
+  const ordersPageSize = 6
+  const ordersLastPage = Math.max(1, Math.ceil(orders.length / ordersPageSize))
+  const currentOrdersPage = Math.min(ordersPage, ordersLastPage)
+  const pagedOrders = orders.slice(
+    (currentOrdersPage - 1) * ordersPageSize,
+    currentOrdersPage * ordersPageSize,
+  )
 
   return (
     <Modal open onClose={onClose} title="User Details" maxWidth="lg">
@@ -118,7 +127,7 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {orders.map((o) => (
+                    {pagedOrders.map((o) => (
                       <tr key={o.id} className="hover:bg-gray-50">
                         <td className="px-3 py-2 font-mono text-gray-400">#{o.id}</td>
                         <td className="px-3 py-2 text-gray-600">
@@ -132,6 +141,13 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={currentOrdersPage}
+                lastPage={ordersLastPage}
+                total={orders.length}
+                onPrev={() => setOrdersPage((page) => Math.max(1, page - 1))}
+                onNext={() => setOrdersPage((page) => Math.min(ordersLastPage, page + 1))}
+              />
             </div>
           )}
           {orders.length === 0 && (

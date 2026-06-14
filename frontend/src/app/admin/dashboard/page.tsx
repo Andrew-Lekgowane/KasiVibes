@@ -22,7 +22,7 @@ export default function AdminDashboard(): React.JSX.Element {
 
   useEffect(() => {
     adminApi.orders({ page: 1 })
-      .then((res) => setRecentOrders(res.data.slice(0, 8)))
+      .then((res) => setRecentOrders(res.data.slice(0, 6)))
       .catch((err) => toast.error(getErrorMessage(err)))
       .finally(() => setLoadingRecentOrders(false))
   }, [])
@@ -30,15 +30,12 @@ export default function AdminDashboard(): React.JSX.Element {
   return (
     <DashboardLayout title="Admin Dashboard">
       <div className="space-y-7">
-        <div>
+        <div className="sticky-page-summary space-y-4">
           <h2 className="text-xl font-semibold text-gray-800">System Overview</h2>
           <p className="text-sm text-gray-500 mt-0.5">Platform-wide statistics at a glance.</p>
-        </div>
 
-        {loading || !stats ? (
-          <PageLoader />
-        ) : (
-          <>
+          {stats && (
+            <>
             {/* Pending drivers alert */}
             {stats.pending_drivers > 0 && (
               <div className="flex items-center justify-between bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3">
@@ -87,6 +84,14 @@ export default function AdminDashboard(): React.JSX.Element {
                 />
               </div>
             </section>
+            </>
+          )}
+        </div>
+
+        {loading || !stats ? (
+          <PageLoader />
+        ) : (
+          <>
 
             {/* Recent orders */}
             <section aria-labelledby="recent-heading">
