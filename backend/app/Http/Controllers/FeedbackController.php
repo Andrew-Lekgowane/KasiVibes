@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreFeedbackRequest;
 use App\Models\Feedback;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,12 +12,9 @@ class FeedbackController extends Controller
     /**
      * Submit feedback/suggestion/bug report (any authenticated user).
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreFeedbackRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'type'    => ['required', 'in:feedback,suggestion,bug'],
-            'message' => ['required', 'string', 'min:10', 'max:2000'],
-        ]);
+        $validated = $request->validated();
 
         $feedback = Feedback::create([
             'user_id' => $request->user()->id,
@@ -44,7 +42,7 @@ class FeedbackController extends Controller
             $query->where('type', $type);
         }
 
-        $feedbacks = $query->paginate(20, ['*'], 'page', (int) $request->query('page', 1));
+        $feedbacks = $query->paginate(6, ['*'], 'page', (int) $request->query('page', 1));
 
         return response()->json($feedbacks);
     }

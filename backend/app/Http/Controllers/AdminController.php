@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AdminUpdateOrderStatusRequest;
+use App\Http\Requests\AssignDriverRequest;
+use App\Http\Requests\UpdatePlatformSettingsRequest;
+use App\Http\Requests\UpdateUserRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AdminService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AdminController extends Controller
@@ -72,18 +75,9 @@ class AdminController extends Controller
         }
     }
 
-    public function updateOrderStatus(Request $request, Order $order): JsonResponse
+    public function updateOrderStatus(AdminUpdateOrderStatusRequest $request, Order $order): JsonResponse
     {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in([
-                Order::STATUS_PENDING,
-                Order::STATUS_ACCEPTED,
-                Order::STATUS_IN_PROGRESS,
-                Order::STATUS_DELIVERED,
-                Order::STATUS_CANCELLED,
-            ])],
-            'note' => ['nullable', 'string', 'max:500'],
-        ]);
+        $validated = $request->validated();
 
         $result = $this->adminService->overrideOrderStatus(
             $request->user(),
@@ -100,14 +94,9 @@ class AdminController extends Controller
         return response()->json($this->adminService->showUser($user));
     }
 
-    public function updateUser(Request $request, User $user): JsonResponse
+    public function updateUser(UpdateUserRequest $request, User $user): JsonResponse
     {
-        $validated = $request->validate([
-            'name'  => ['sometimes', 'string', 'max:255'],
-            'phone' => ['sometimes', 'string', 'max:20'],
-        ]);
-
-        return response()->json($this->adminService->updateUser($user, $validated));
+        return response()->json($this->adminService->updateUser($user, $request->validated()));
     }
 
     public function deleteUser(Request $request, User $user): JsonResponse
@@ -126,11 +115,9 @@ class AdminController extends Controller
         return response()->json($this->adminService->showOrder($order));
     }
 
-    public function assignDriver(Request $request, Order $order): JsonResponse
+    public function assignDriver(AssignDriverRequest $request, Order $order): JsonResponse
     {
-        $validated = $request->validate([
-            'driver_id' => ['required', 'integer', 'exists:users,id'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $driver = User::findOrFail($validated['driver_id']);
@@ -177,17 +164,9 @@ class AdminController extends Controller
      *     "customer_payfast_disabled_message": "Message"        // optional
      *   }
      */
-    public function updateSettings(Request $request): JsonResponse
+    public function updateSettings(UpdatePlatformSettingsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'delivery_prices'    => ['sometimes', 'array'],
-            'delivery_prices.*'  => ['numeric', 'min:0', 'max:999999'],
-            'commission_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
-            'payfast_enabled'    => ['sometimes', 'boolean'],
-            'payfast_disabled_message' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'customer_payfast_enabled' => ['sometimes', 'boolean'],
-            'customer_payfast_disabled_message' => ['sometimes', 'nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $response = [];

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ReplySupportTicketRequest;
+use App\Http\Requests\StoreSupportTicketRequest;
+use App\Http\Requests\UpdateSupportTicketStatusRequest;
 use App\Models\SupportTicket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,13 +17,9 @@ class SupportController extends Controller
     /**
      * Submit a new support ticket.
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreSupportTicketRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'subject'  => ['required', 'string', 'min:5', 'max:150'],
-            'message'  => ['required', 'string', 'min:10', 'max:3000'],
-            'priority' => ['sometimes', 'in:low,medium,high'],
-        ]);
+        $validated = $request->validated();
 
         $ticket = SupportTicket::create([
             'user_id'  => $request->user()->id,
@@ -42,7 +41,7 @@ class SupportController extends Controller
     {
         $tickets = SupportTicket::where('user_id', $request->user()->id)
             ->orderBy('created_at', 'desc')
-            ->paginate(15, ['*'], 'page', (int) $request->query('page', 1));
+            ->paginate(6, ['*'], 'page', (int) $request->query('page', 1));
 
         return response()->json($tickets);
     }
@@ -64,7 +63,7 @@ class SupportController extends Controller
         if ($status)   $query->where('status', $status);
         if ($priority) $query->where('priority', $priority);
 
-        $tickets = $query->paginate(20, ['*'], 'page', (int) $request->query('page', 1));
+        $tickets = $query->paginate(6, ['*'], 'page', (int) $request->query('page', 1));
 
         return response()->json($tickets);
     }
@@ -81,12 +80,9 @@ class SupportController extends Controller
     /**
      * Admin replies to a ticket and optionally updates its status.
      */
-    public function reply(Request $request, SupportTicket $ticket): JsonResponse
+    public function reply(ReplySupportTicketRequest $request, SupportTicket $ticket): JsonResponse
     {
-        $validated = $request->validate([
-            'reply'  => ['required', 'string', 'min:5', 'max:3000'],
-            'status' => ['sometimes', 'in:open,in_progress,resolved,closed'],
-        ]);
+        $validated = $request->validated();
 
         $ticket->update([
             'admin_reply' => $validated['reply'],
@@ -104,11 +100,9 @@ class SupportController extends Controller
     /**
      * Update ticket status only (admin).
      */
-    public function updateStatus(Request $request, SupportTicket $ticket): JsonResponse
+    public function updateStatus(UpdateSupportTicketStatusRequest $request, SupportTicket $ticket): JsonResponse
     {
-        $validated = $request->validate([
-            'status' => ['required', 'in:open,in_progress,resolved,closed'],
-        ]);
+        $validated = $request->validated();
 
         $ticket->update(['status' => $validated['status']]);
 

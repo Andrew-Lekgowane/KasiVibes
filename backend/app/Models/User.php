@@ -16,6 +16,7 @@ class User extends Authenticatable
         'email',
         'password',
         'phone',
+        'default_location_name',
         'role',
         'default_latitude',
         'default_longitude',

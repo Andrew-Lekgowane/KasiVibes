@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ConfirmDriverPaymentRequest;
+use App\Http\Requests\InitiateDriverPayfastRequest;
+use App\Http\Requests\RejectDriverPaymentRequest;
+use App\Http\Requests\StoreDriverPaymentRequest;
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -32,7 +36,7 @@ class PaymentController extends Controller
         ]);
     }
 
-    public function initiatePayfast(Request $request): JsonResponse
+    public function initiatePayfast(InitiateDriverPayfastRequest $request): JsonResponse
     {
         if (!PlatformSetting::isPayfastEnabled()) {
             return response()->json([
@@ -46,9 +50,7 @@ class PaymentController extends Controller
             ], 503);
         }
 
-        $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01'],
-        ]);
+        $validated = $request->validated();
 
         $user = $request->user();
         $balance = $this->driverBalance($user);
@@ -116,13 +118,9 @@ class PaymentController extends Controller
     /**
      * Driver signals a payment, with optional proof file.
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreDriverPaymentRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'amount'      => ['required', 'numeric', 'min:0.01'],
-            'driver_note' => ['nullable', 'string', 'max:1000'],
-            'proof'       => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,pdf'],
-        ]);
+        $validated = $request->validated();
 
         $user = $request->user();
         $balance = $this->driverBalance($user);
@@ -262,7 +260,7 @@ class PaymentController extends Controller
     {
         $payments = DriverPayment::where('driver_id', $request->user()->id)
             ->orderBy('created_at', 'desc')
-            ->paginate(15, ['*'], 'page', (int) $request->query('page', 1));
+            ->paginate(6, ['*'], 'page', (int) $request->query('page', 1));
 
         return response()->json($payments);
     }
@@ -439,7 +437,7 @@ class PaymentController extends Controller
             $query->where('status', $status);
         }
 
-        $payments = $query->paginate(20, ['*'], 'page', (int) $request->query('page', 1));
+        $payments = $query->paginate(6, ['*'], 'page', (int) $request->query('page', 1));
 
         return response()->json($payments);
     }
@@ -457,11 +455,9 @@ class PaymentController extends Controller
     /**
      * Admin confirms a payment.
      */
-    public function confirm(Request $request, DriverPayment $payment): JsonResponse
+    public function confirm(ConfirmDriverPaymentRequest $request, DriverPayment $payment): JsonResponse
     {
-        $validated = $request->validate([
-            'admin_note' => ['nullable', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         // Wrap the whole flow in a DB transaction so that the payment update
         // and the driver-profile recompute either both succeed or both roll
@@ -498,11 +494,9 @@ class PaymentController extends Controller
     /**
      * Admin rejects a payment (e.g. invalid proof).
      */
-    public function reject(Request $request, DriverPayment $payment): JsonResponse
+    public function reject(RejectDriverPaymentRequest $request, DriverPayment $payment): JsonResponse
     {
-        $validated = $request->validate([
-            'admin_note' => ['required', 'string', 'min:5', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         $payment->update([
             'status'      => 'rejected',

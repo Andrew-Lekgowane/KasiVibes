@@ -20,6 +20,7 @@ class RegisterRequest extends FormRequest
             'password'                => ['required', 'string', 'min:8', 'confirmed'],
             'phone'                   => ['required', 'string', 'max:20'],
             'role'                    => ['required', Rule::in(['customer', 'driver'])],
+            'default_location_name'   => ['required_if:role,customer', 'nullable', 'string', 'max:120'],
 
             // Driver-only fields
             'vehicle_plate'           => ['required_if:role,driver', 'nullable', 'string', 'max:20'],
@@ -30,6 +31,7 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'default_location_name.required_if'    => 'Place or area name is required for customers.',
             'vehicle_plate.required_if'           => 'Vehicle plate number is required for drivers.',
             'vehicle_capacity_liters.required_if'  => 'Vehicle capacity is required for drivers.',
         ];

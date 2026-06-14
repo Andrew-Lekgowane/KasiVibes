@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Http\Requests\UpdateCustomerLocationsRequest;
 use App\Services\AuthService;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
@@ -55,7 +56,7 @@ class AuthController extends Controller
         );
     }
 
-    public function updateLocations(Request $request): JsonResponse
+    public function updateLocations(UpdateCustomerLocationsRequest $request): JsonResponse
     {
         if (!Schema::hasColumns('users', ['default_latitude', 'default_longitude', 'saved_locations'])) {
             return response()->json([
@@ -63,15 +64,7 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $validated = $request->validate([
-            'default_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
-            'default_longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
-            'saved_locations' => ['sometimes', 'array', 'max:5'],
-            'saved_locations.*.id' => ['required_with:saved_locations', 'string', 'max:80'],
-            'saved_locations.*.name' => ['required_with:saved_locations', 'string', 'max:80'],
-            'saved_locations.*.latitude' => ['required_with:saved_locations', 'numeric', 'between:-90,90'],
-            'saved_locations.*.longitude' => ['required_with:saved_locations', 'numeric', 'between:-180,180'],
-        ]);
+        $validated = $request->validated();
 
         $user = $request->user();
 

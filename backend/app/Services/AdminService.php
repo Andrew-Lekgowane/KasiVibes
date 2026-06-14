@@ -67,7 +67,7 @@ class AdminService
                   ->orWhere('email', 'like', "%{$search}%");
             }))
             ->orderBy('created_at', 'desc')
-            ->paginate(20, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
     }
 
     /**
@@ -79,7 +79,7 @@ class AdminService
             ->where('role', User::ROLE_DRIVER)
             ->whereHas('driverProfile', fn($q) => $q->where('is_approved', false))
             ->orderBy('created_at', 'desc')
-            ->paginate(20, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
     }
 
     /**
@@ -101,7 +101,7 @@ class AdminService
                   ->orWhereHas('customer', fn($q2) => $q2->where('name', 'like', "%{$search}%"));
             }))
             ->orderBy('created_at', 'desc')
-            ->paginate(20, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
     }
 
     /**

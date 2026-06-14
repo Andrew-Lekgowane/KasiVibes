@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\DriverUpdateOrderStatusRequest;
 use App\Models\Order;
 use App\Services\DriverService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class DriverController extends Controller
@@ -52,15 +52,9 @@ class DriverController extends Controller
         return response()->json($this->driverService->getEarnings($request->user()));
     }
 
-    public function updateStatus(Request $request, Order $order): JsonResponse
+    public function updateStatus(DriverUpdateOrderStatusRequest $request, Order $order): JsonResponse
     {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in([
-                Order::STATUS_IN_PROGRESS,
-                Order::STATUS_DELIVERED,
-            ])],
-            'note' => ['nullable', 'string', 'max:500'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $result = $this->driverService->updateStatus(

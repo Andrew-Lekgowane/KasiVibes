@@ -20,6 +20,7 @@ class AuthService
      *   password: string,
      *   phone: string,
      *   role: string,
+     *   default_location_name?: string|null,
      *   vehicle_plate?: string,
      *   vehicle_capacity_liters?: int
      * } $data
@@ -32,6 +33,9 @@ class AuthService
             'email'    => $data['email'],
             'password' => Hash::make($data['password']),
             'phone'    => $data['phone'],
+            'default_location_name' => $data['role'] === User::ROLE_CUSTOMER
+                ? ($data['default_location_name'] ?? null)
+                : null,
             'role'     => $data['role'],
         ]);
 
@@ -112,6 +116,7 @@ class AuthService
             'name'                => $user->name,
             'email'               => $user->email,
             'phone'               => $user->phone,
+            'default_location_name' => $user->default_location_name,
             'role'                => $user->role,
             'default_latitude'    => $user->default_latitude,
             'default_longitude'   => $user->default_longitude,

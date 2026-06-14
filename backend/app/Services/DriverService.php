@@ -22,10 +22,12 @@ class DriverService
      */
     public function getAvailableOrders(int $page = 1): LengthAwarePaginator
     {
-        return Order::with('customer')
+        $orders = Order::with('customer')
             ->where('status', Order::STATUS_PENDING)
             ->orderBy('created_at', 'desc')
-            ->paginate(20, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
+
+        return $this->hideProtectedDeliveryDetails($orders);
     }
 
     /**
@@ -80,7 +82,9 @@ class DriverService
 
         $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Order accepted by driver');
 
-        return $order->load(['customer', 'driver', 'statusLogs']);
+        return $this->hideProtectedDeliveryDetailsForOrder(
+            $order->load(['customer', 'driver', 'statusLogs'])
+        );
     }
 
     /**
@@ -139,7 +143,9 @@ class DriverService
             $this->driverPolicy->recomputeDriverState($driver);
         }
 
-        return $order->load(['customer', 'statusLogs.changedBy']);
+        return $this->hideProtectedDeliveryDetailsForOrder(
+            $order->load(['customer', 'statusLogs.changedBy'])
+        );
     }
 
     /**
@@ -147,10 +153,16 @@ class DriverService
      */
     public function getDriverOrders(User $driver, int $page = 1): LengthAwarePaginator
     {
-        return Order::with(['customer', 'statusLogs'])
+        $orders = Order::with(['customer', 'statusLogs'])
             ->where('driver_id', $driver->id)
+            ->orderByRaw(
+                'CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END',
+                [Order::STATUS_IN_PROGRESS, Order::STATUS_ACCEPTED]
+            )
             ->orderBy('created_at', 'desc')
-            ->paginate(10, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
+
+        return $this->hideProtectedDeliveryDetails($orders);
     }
 
     /**
@@ -181,7 +193,9 @@ class DriverService
 
         $this->orderService->logStatus($order, Order::STATUS_PENDING, $driver->id, 'Order released by driver');
 
-        return $order->load(['customer', 'statusLogs.changedBy']);
+        return $this->hideProtectedDeliveryDetailsForOrder(
+            $order->load(['customer', 'statusLogs.changedBy'])
+        );
     }
 
     /**
@@ -276,6 +290,61 @@ class DriverService
             'net_earnings'              => max(0.0, $totalEarnings - $platformFeeOwed),
             'breakdown'                 => $breakdown,
         ];
+    }
+
+    private function hideProtectedDeliveryDetails(LengthAwarePaginator $orders): LengthAwarePaginator
+    {
+        $orders->getCollection()->transform(
+            fn (Order $order) => $this->hideProtectedDeliveryDetailsForOrder($order)
+        );
+
+        return $orders;
+    }
+
+    private function hideProtectedDeliveryDetailsForOrder(Order $order): Order
+    {
+        if ($order->status === Order::STATUS_IN_PROGRESS) {
+            return $order;
+        }
+
+        $order->setAttribute('lat', null);
+        $order->setAttribute('lng', null);
+        $order->setAttribute('notes', null);
+
+        $this->hideCustomerDetails($order);
+
+        return $order;
+    }
+
+    private function hideCustomerDetails(Order $order): void
+    {
+        if ($order->relationLoaded('customer') && $order->customer) {
+            $order->customer->makeHidden([
+                'email',
+                'phone',
+                'name',
+                'default_latitude',
+                'default_longitude',
+                'saved_locations',
+            ]);
+        }
+
+        if (!$order->relationLoaded('statusLogs')) {
+            return;
+        }
+
+        $order->statusLogs->each(function ($log): void {
+            if ($log->relationLoaded('changedBy') && $log->changedBy?->isCustomer()) {
+                $log->changedBy->makeHidden([
+                    'email',
+                    'phone',
+                    'name',
+                    'default_latitude',
+                    'default_longitude',
+                    'saved_locations',
+                ]);
+            }
+        });
     }
 
     /**

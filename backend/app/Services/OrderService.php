@@ -134,10 +134,12 @@ class OrderService
      */
     public function getCustomerOrders(User $customer, int $page = 1): LengthAwarePaginator
     {
-        return Order::with(['driver.driverProfile', 'statusLogs'])
+        $orders = Order::with(['driver.driverProfile', 'statusLogs'])
             ->where('customer_id', $customer->id)
             ->orderBy('created_at', 'desc')
-            ->paginate(10, ['*'], 'page', $page);
+            ->paginate(6, ['*'], 'page', $page);
+
+        return $this->hideCompletedDriverContact($orders);
     }
 
     /**
@@ -156,7 +158,13 @@ class OrderService
             throw new AuthorizationException('You do not have access to this order.');
         }
 
-        return $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+        $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+
+        if ($requestingUser->isCustomer()) {
+            $this->hideCompletedDriverContactForOrder($order);
+        }
+
+        return $order;
     }
 
     /**
@@ -251,5 +259,37 @@ class OrderService
         );
 
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+    }
+
+    private function hideCompletedDriverContact(LengthAwarePaginator $orders): LengthAwarePaginator
+    {
+        $orders->getCollection()->transform(function (Order $order): Order {
+            $this->hideCompletedDriverContactForOrder($order);
+
+            return $order;
+        });
+
+        return $orders;
+    }
+
+    private function hideCompletedDriverContactForOrder(Order $order): void
+    {
+        if (!in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+            return;
+        }
+
+        if ($order->relationLoaded('driver') && $order->driver) {
+            $order->driver->makeHidden(['phone']);
+        }
+
+        if (!$order->relationLoaded('statusLogs')) {
+            return;
+        }
+
+        $order->statusLogs->each(function ($log): void {
+            if ($log->relationLoaded('changedBy') && $log->changedBy?->isDriver()) {
+                $log->changedBy->makeHidden(['phone']);
+            }
+        });
     }
 }
