@@ -122,7 +122,7 @@ class OrderService
     {
         return [
             'prices'             => PlatformSetting::getDeliveryPrices(),
-            'tiers'              => PlatformSetting::VOLUME_TIERS,
+            'tiers'              => PlatformSetting::getVolumeTiers(),
             'commission_percent' => PlatformSetting::getCommissionPercent(),
             'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
             'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),

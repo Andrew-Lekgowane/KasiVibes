@@ -17,7 +17,7 @@ class PlatformSetting extends Model
         '10000' => 750.00,
     ];
 
-    /** Canonical list of supported tier sizes, in litres. */
+    /** Default supported tier sizes, in litres. Saved prices can override this list. */
     public const VOLUME_TIERS = [500, 1000, 2000, 3000, 5000, 10000];
 
     protected $fillable = [
@@ -150,6 +150,20 @@ class PlatformSetting extends Model
     }
 
     /**
+     * Current supported litre tiers, derived from the saved price keys.
+     *
+     * @return int[]
+     */
+    public static function getVolumeTiers(): array
+    {
+        $tiers = array_map('intval', array_keys(self::getDeliveryPrices()));
+        $tiers = array_values(array_unique(array_filter($tiers, static fn(int $tier) => $tier > 0)));
+        sort($tiers, SORT_NUMERIC);
+
+        return $tiers ?: self::VOLUME_TIERS;
+    }
+
+    /**
      * Price for a specific quantity of litres, or null if not configured.
      */
     public static function getPriceFor(int $litres): ?float
@@ -160,26 +174,26 @@ class PlatformSetting extends Model
 
     /**
      * Persist the full price list (keys: litre quantities, values: ZAR).
-     * Only keys matching VOLUME_TIERS are stored; unknown keys are dropped.
      *
      * @param array<string|int, float|int|string> $prices
      */
     public static function setDeliveryPrices(array $prices): void
     {
         $clean = [];
-        foreach (self::VOLUME_TIERS as $tier) {
-            if (array_key_exists((string) $tier, $prices)) {
-                $v = (float) $prices[(string) $tier];
-                if ($v > 0) {
-                    $clean[(string) $tier] = $v;
-                }
-            } elseif (array_key_exists($tier, $prices)) {
-                $v = (float) $prices[$tier];
-                if ($v > 0) {
-                    $clean[(string) $tier] = $v;
-                }
+        foreach ($prices as $tier => $price) {
+            if (!is_numeric($tier)) {
+                continue;
+            }
+
+            $litres = (int) $tier;
+            $value = (float) $price;
+
+            if ($litres > 0 && $value >= 0) {
+                $clean[(string) $litres] = $value;
             }
         }
+
+        ksort($clean, SORT_NUMERIC);
 
         $row = static::first();
         if ($row) {

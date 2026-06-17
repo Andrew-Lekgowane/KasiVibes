@@ -271,7 +271,7 @@ class DriverService
 
         return [
             'prices'                    => PlatformSetting::getDeliveryPrices(),
-            'volume_tiers'              => PlatformSetting::VOLUME_TIERS,
+            'volume_tiers'              => PlatformSetting::getVolumeTiers(),
             'commission_percent'        => PlatformSetting::getCommissionPercent(),
             'total_deliveries'          => $totalDeliveries,
             // Commission split — lets the UI show owed vs paid vs outstanding.

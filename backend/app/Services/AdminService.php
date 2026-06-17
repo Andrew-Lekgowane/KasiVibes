@@ -280,7 +280,7 @@ class AdminService
     {
         return [
             'delivery_prices'     => PlatformSetting::getDeliveryPrices(),
-            'volume_tiers'        => PlatformSetting::VOLUME_TIERS,
+            'volume_tiers'        => PlatformSetting::getVolumeTiers(),
             'commission_percent'  => PlatformSetting::getCommissionPercent(),
             'payfast_enabled'     => PlatformSetting::isPayfastEnabled(),
             'payfast_disabled_message' => PlatformSetting::getPayfastDisabledMessage(),
@@ -290,15 +290,26 @@ class AdminService
     }
 
     /**
-     * Update the global delivery price list. Keys must be litre quantities
-     * matching PlatformSetting::VOLUME_TIERS; all other keys are dropped.
+     * Update the global delivery price list. Keys must be positive litre quantities.
      *
      * @param  array<int|string, float|int|string> $prices
      * @throws ValidationException
      */
     public function updateDeliveryPrices(array $prices): array
     {
+        if ($prices === []) {
+            throw ValidationException::withMessages([
+                'delivery_prices' => ['Add at least one litre tier.'],
+            ]);
+        }
+
         foreach ($prices as $k => $v) {
+            if (!is_numeric($k) || (int) $k <= 0) {
+                throw ValidationException::withMessages([
+                    'delivery_prices' => ['Each litre tier must be a positive number.'],
+                ]);
+            }
+
             if (!is_numeric($v) || (float) $v < 0) {
                 throw ValidationException::withMessages([
                     'delivery_prices' => ["Price for {$k} litres must be a non-negative number."],
@@ -311,7 +322,7 @@ class AdminService
         return [
             'message'         => 'Global delivery prices updated.',
             'delivery_prices' => PlatformSetting::getDeliveryPrices(),
-            'volume_tiers'    => PlatformSetting::VOLUME_TIERS,
+            'volume_tiers'    => PlatformSetting::getVolumeTiers(),
         ];
     }
 
