@@ -82,9 +82,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   const [form, setForm]                   = useState<OrderFormState>(makeInitialState)
   const [errors, setErrors]               = useState<Partial<Record<string, string>>>({})
   const [locationLoading, setLocationLoading] = useState<boolean>(false)
-  const [savedLocationLoaded, setSavedLocationLoaded] = useState<boolean>(false)
   const [locationNameInput, setLocationNameInput] = useState<string>('')
   const [showLocationNameModal, setShowLocationNameModal] = useState<boolean>(false)
+  const [showSavedLocationDropdown, setShowSavedLocationDropdown] = useState<boolean>(false)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [activeSavedLocationId, setActiveSavedLocationId] = useState<string | null>(null)
 
@@ -107,32 +107,6 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       .catch((e) => setPricingError(getErrorMessage(e)))
   }, [])
 
-  // Load previously saved customer location if available
-  useEffect(() => {
-    if (savedLocationLoaded || !user) {
-      return
-    }
-
-    const savedLat = user.default_latitude != null ? Number(user.default_latitude) : null
-    const savedLng = user.default_longitude != null ? Number(user.default_longitude) : null
-    const defaultLocationName = user.default_location_name?.trim() ?? ''
-    const hasSavedCoordinates =
-      savedLat !== null
-      && savedLng !== null
-      && !Number.isNaN(savedLat)
-      && !Number.isNaN(savedLng)
-
-    if (hasSavedCoordinates || defaultLocationName) {
-      setForm((prev) => ({
-        ...prev,
-        lat: hasSavedCoordinates ? savedLat : prev.lat,
-        lng: hasSavedCoordinates ? savedLng : prev.lng,
-        address: prev.address || defaultLocationName,
-      }))
-    }
-    setSavedLocationLoaded(true)
-  }, [savedLocationLoaded, user])
-
   // Build quantity options from backend tiers + prices
   const quantityOptions: SelectOption[] = pricing
     ? pricing.tiers
@@ -152,10 +126,20 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     : 0
 
   const allTanksSelected = form.tanks.every((t) => t.quantity_liters > 0)
+  const savedLocations = user?.saved_locations ?? []
   const activeSavedLocation = user?.saved_locations?.find((loc) => loc.id === activeSavedLocationId) ?? null
 
   function setField<K extends keyof OrderFormState>(field: K, value: OrderFormState[K]): void {
     setForm((prev) => ({ ...prev, [field]: value }))
+  }
+
+  function clearError(field: string): void {
+    setErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
   function setTankSize(tankId: number, qty: number): void {
@@ -177,7 +161,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         setField('lat', latitude)
         setField('lng', longitude)
         setActiveSavedLocationId(null)
-        toast.success('Location added successfully')
+        setShowSavedLocationDropdown(false)
+        clearError('location')
+        toast.success('Current location selected')
         setLocationLoading(false)
       },
       (error) => {
@@ -248,9 +234,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       })
 
       setUser(updated)
-      setField('address', newLocation.name)
       setLocationNameInput('')
       setShowLocationNameModal(false)
+      setShowSavedLocationDropdown(false)
       setActiveSavedLocationId(newLocation.id)
       toast.success(`Location "${newLocation.name}" saved`)
     } catch (err) {
@@ -261,10 +247,10 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   function loadSavedLocation(location: SavedLocation): void {
     setField('lat', location.latitude)
     setField('lng', location.longitude)
-    setField('address', location.name)
     setActiveSavedLocationId(location.id)
-    setSavedLocationLoaded(true)
-    toast.success(`Loaded location: ${location.name}`)
+    setShowSavedLocationDropdown(false)
+    clearError('location')
+    toast.success(`Using saved location: ${location.name}`)
   }
 
   async function confirmDeleteLocation(locationId: string): Promise<void> {
@@ -277,6 +263,11 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       setUser(updated)
       if (activeSavedLocationId === locationId) {
         setActiveSavedLocationId(null)
+        setField('lat', null)
+        setField('lng', null)
+      }
+      if (saved_locations.length === 0) {
+        setShowSavedLocationDropdown(false)
       }
       setDeleteConfirmId(null)
       toast.success('Location deleted')
@@ -559,10 +550,10 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-medium text-green-800">
-                    {activeSavedLocation ? `Selected saved location: ${activeSavedLocation.name}` : 'Location captured successfully'}
+                    {activeSavedLocation ? `Using saved location: ${activeSavedLocation.name}` : 'Current location selected'}
                   </p>
                   <p className="text-xs text-green-600">
-                    {activeSavedLocation ? `Location name: ${activeSavedLocation.name}` : 'Coordinates:'} {form.lat.toFixed(6)}, {form.lng.toFixed(6)}
+                    Coordinates: {form.lat.toFixed(6)}, {form.lng.toFixed(6)}
                   </p>
                 </div>
               </div>
@@ -619,44 +610,65 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       /> */}
 
       <div className="space-y-3">
-        {/* Saved locations list */}
-        {user?.saved_locations && user.saved_locations.length > 0 && (
-          <div className="rounded-lg border border-purple-100 bg-purple-50 px-4 py-3 space-y-2">
-            <p className="text-sm font-medium text-purple-900">Saved Locations ({user.saved_locations.length}/{MAX_SAVED_LOCATIONS})</p>
-            {user.saved_locations.map((loc) => (
-              <div
-                key={loc.id}
-                className={`flex items-center justify-between gap-2 rounded px-3 py-2 transition ${loc.id === activeSavedLocationId ? 'border border-purple-300 bg-purple-100' : 'bg-white shadow-sm'}`}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className={`text-sm font-medium truncate ${loc.id === activeSavedLocationId ? 'text-purple-800' : 'text-gray-800'}`}>{loc.name}</p>
+        {savedLocations.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowSavedLocationDropdown((open) => !open)}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-purple-100 bg-purple-50 px-4 py-3 text-left text-sm font-semibold text-purple-900 transition hover:bg-purple-100"
+            >
+              <span>Saved locations ({savedLocations.length}/{MAX_SAVED_LOCATIONS})</span>
+              <span className="flex items-center gap-2 text-xs font-medium text-purple-700">
+                {activeSavedLocation ? activeSavedLocation.name : 'Select'}
+                <svg
+                  className={`h-4 w-4 transition-transform ${showSavedLocationDropdown ? 'rotate-180' : ''}`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </span>
+            </button>
+
+            {showSavedLocationDropdown && (
+              <div className="mt-2 space-y-2 rounded-lg border border-purple-100 bg-white p-2 shadow-lg">
+                {savedLocations.map((loc) => (
+                  <div
+                    key={loc.id}
+                    className={`flex items-center justify-between gap-2 rounded-lg px-2 py-2 transition ${loc.id === activeSavedLocationId ? 'bg-purple-50 ring-1 ring-purple-200' : 'hover:bg-gray-50'}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => loadSavedLocation(loc)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className={`block truncate text-sm font-semibold ${loc.id === activeSavedLocationId ? 'text-purple-800' : 'text-gray-800'}`}>
+                        {loc.name}
+                      </span>
+                      <span className="block text-xs text-gray-500">
+                        {loc.latitude.toFixed(6)}, {loc.longitude.toFixed(6)}
+                      </span>
+                    </button>
+
                     {loc.id === activeSavedLocationId && (
                       <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
-                        Active
+                        Selected
                       </span>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmId(loc.id)}
+                      className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition"
+                    >
+                      Delete
+                    </button>
                   </div>
-                  <p className="text-xs text-gray-500">{loc.latitude.toFixed(6)}, {loc.longitude.toFixed(6)}</p>
-                </div>
-                <div className="flex gap-1 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => loadSavedLocation(loc)}
-                    className="rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-xs font-medium text-purple-600 hover:bg-purple-100 transition"
-                  >
-                    Use
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmId(loc.id)}
-                    className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition"
-                  >
-                    Delete
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
 
@@ -670,7 +682,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Save Location</h3>
             <input
               type="text"
-              placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+              placeholder="e.g. Home, Work, Next door"
               value={locationNameInput}
               onChange={(e) => setLocationNameInput(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-water-500 mb-4"

@@ -85,14 +85,13 @@ export default function RegisterPage() {
         vehicle_capacity_liters: form.role === 'driver' ? Number(form.vehicle_capacity_liters) : undefined,
       })
 
-      saveAuth(data.token, data.user)
-
       if (form.role === 'driver') {
         toast.success('Registration submitted! Awaiting admin approval.')
         router.push('/login')
       } else {
+        saveAuth(data.token, data.user)
         toast.success('Welcome to WaterDrops!')
-        router.push(redirectByRole(data.user.role))
+        window.location.href = redirectByRole(data.user.role)
       }
     } catch (err) {
       const msg = getErrorMessage(err)
