@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\DriverProfile;
 use App\Models\User;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -59,11 +58,9 @@ class AuthService
     /**
      * Authenticate a user and return a fresh token.
      * Throws ValidationException if credentials are invalid.
-     * Throws AuthenticationException if driver is not yet approved.
      *
      * @return array{ user: array<string, mixed>, token: string }
      * @throws ValidationException
-     * @throws AuthenticationException
      */
     public function login(string $email, string $password): array
     {
@@ -75,16 +72,6 @@ class AuthService
 
         /** @var User $user */
         $user = Auth::user();
-
-        if ($user->isDriver()) {
-            $profile = $user->driverProfile;
-            if (!$profile || !$profile->is_approved) {
-                Auth::logout();
-                throw new AuthenticationException(
-                    'Your driver account is pending admin approval.'
-                );
-            }
-        }
 
         // Revoke all previous tokens and issue a fresh one
         $user->tokens()->delete();

@@ -53,25 +53,28 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/orders/{order}',   [OrderController::class, 'show']);
         Route::post('/orders/{order}/payfast/initiate', [OrderController::class, 'initiatePayfast']);
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+        Route::post('/orders/{order}/confirm-delivery', [OrderController::class, 'confirmDelivery']);
     });
 
     // ─── Driver ─────────────────────────────────────────────────────────────
     Route::middleware('role:driver')->group(function () {
-        Route::get('/driver/orders/available',          [DriverController::class, 'availableOrders']);
-        Route::get('/driver/orders/my',                 [DriverController::class, 'myOrders']);
-        Route::post('/driver/orders/{order}/accept',    [DriverController::class, 'acceptOrder']);
-        Route::post('/driver/orders/{order}/release',   [DriverController::class, 'releaseOrder']);
-        Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
+        Route::middleware('approved_driver')->group(function () {
+            Route::get('/driver/orders/available',          [DriverController::class, 'availableOrders']);
+            Route::get('/driver/orders/my',                 [DriverController::class, 'myOrders']);
+            Route::post('/driver/orders/{order}/accept',    [DriverController::class, 'acceptOrder']);
+            Route::post('/driver/orders/{order}/release',   [DriverController::class, 'releaseOrder']);
+            Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
 
-        // Earnings (pricing is global now — read via GET /pricing)
-        Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);
+            // Earnings (pricing is global now — read via GET /pricing)
+            Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);
 
-        // Payments — driver signals payment to admin
-        Route::post('/driver/payments',                 [PaymentController::class, 'store']);
-        Route::get('/driver/payments/payfast/status',   [PaymentController::class, 'payfastStatus']);
-        Route::post('/driver/payments/payfast/initiate',[PaymentController::class, 'initiatePayfast']);
-        Route::get('/driver/payments',                  [PaymentController::class, 'myPayments']);
-        Route::get('/driver/payments/stats',            [PaymentController::class, 'myStats']);
+            // Payments — driver signals payment to admin
+            Route::post('/driver/payments',                 [PaymentController::class, 'store']);
+            Route::get('/driver/payments/payfast/status',   [PaymentController::class, 'payfastStatus']);
+            Route::post('/driver/payments/payfast/initiate',[PaymentController::class, 'initiatePayfast']);
+            Route::get('/driver/payments',                  [PaymentController::class, 'myPayments']);
+            Route::get('/driver/payments/stats',            [PaymentController::class, 'myStats']);
+        });
     });
 
     // ─── Admin ──────────────────────────────────────────────────────────────

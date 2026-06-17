@@ -225,7 +225,10 @@ class OrderService
             $note ?? 'Order assigned to driver'
         );
 
-        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+        $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+        $this->hideCompletedDriverContactForOrder($order);
+
+        return $order;
     }
 
     /**
@@ -241,6 +244,12 @@ class OrderService
     {
         if ($order->customer_id !== $customer->id) {
             throw new AuthorizationException('You do not have permission to cancel this order.');
+        }
+
+        if ($order->status === Order::STATUS_IN_PROGRESS) {
+            throw ValidationException::withMessages([
+                'order' => ['This order cannot be cancelled because the driver has already started delivery.'],
+            ]);
         }
 
         if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
@@ -259,6 +268,41 @@ class OrderService
         );
 
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+    }
+
+    public function confirmDelivery(User $customer, Order $order): Order
+    {
+        if ($order->customer_id !== $customer->id) {
+            throw new AuthorizationException('You do not have permission to confirm this delivery.');
+        }
+
+        if ($order->status !== Order::STATUS_IN_PROGRESS) {
+            throw ValidationException::withMessages([
+                'order' => ['You can only confirm delivery after the driver has started the delivery.'],
+            ]);
+        }
+
+        $order->update(['status' => Order::STATUS_DELIVERED]);
+
+        $this->logStatus(
+            $order,
+            Order::STATUS_DELIVERED,
+            $customer->id,
+            'Delivery confirmed by customer'
+        );
+
+        if ($order->driver_id !== null) {
+            $driver = User::find($order->driver_id);
+
+            if ($driver !== null) {
+                $this->driverPolicy->recomputeDriverState($driver);
+            }
+        }
+
+        $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+        $this->hideCompletedDriverContactForOrder($order);
+
+        return $order;
     }
 
     private function hideCompletedDriverContact(LengthAwarePaginator $orders): LengthAwarePaginator

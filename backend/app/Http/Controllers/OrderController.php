@@ -61,6 +61,19 @@ class OrderController extends Controller
         }
     }
 
+    public function confirmDelivery(Request $request, Order $order): JsonResponse
+    {
+        try {
+            $result = $this->orderService->confirmDelivery($request->user(), $order);
+
+            return response()->json($result);
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
     /**
      * Current global price list so the customer can see what they'd pay
      * before placing an order. Available to any authenticated user.

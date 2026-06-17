@@ -24,8 +24,8 @@ class CreateOrderRequest extends FormRequest
             'delivery_type'   => ['required', Rule::in(['asap', 'scheduled'])],
             'scheduled_at'    => ['required_if:delivery_type,scheduled', 'nullable', 'date', 'after:now'],
             'address'         => ['required', 'string', 'max:500'],
-            'lat'             => ['nullable', 'numeric', 'between:-90,90'],
-            'lng'             => ['nullable', 'numeric', 'between:-180,180'],
+            'lat'             => ['required', 'numeric', 'between:-90,90'],
+            'lng'             => ['required', 'numeric', 'between:-180,180'],
             'save_location'   => ['nullable', 'boolean'],
             'notes'           => ['nullable', 'string', 'max:1000'],
             'payment_method'  => ['nullable', Rule::in(['pay_on_delivery', 'payfast'])],
@@ -44,6 +44,10 @@ class CreateOrderRequest extends FormRequest
             'scheduled_at.required_if' => 'A scheduled date/time is required for scheduled deliveries.',
             'scheduled_at.after'       => 'Scheduled time must be in the future.',
             'address.required'         => 'Please enter the place or area name for this delivery.',
+            'lat.required'             => 'Please select a delivery location before placing the order.',
+            'lng.required'             => 'Please select a delivery location before placing the order.',
+            'lat.between'              => 'The selected delivery latitude is invalid.',
+            'lng.between'              => 'The selected delivery longitude is invalid.',
         ];
     }
 }

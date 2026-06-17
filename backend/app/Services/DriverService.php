@@ -92,7 +92,6 @@ class DriverService
      *
      * Valid transitions:
      *   accepted → in_progress
-     *   in_progress → delivered
      *
      * @throws AuthorizationException  When the driver does not own this order.
      * @throws ValidationException     When the transition is not allowed.
@@ -104,8 +103,7 @@ class DriverService
         }
 
         $validTransitions = [
-            Order::STATUS_ACCEPTED    => [Order::STATUS_IN_PROGRESS],
-            Order::STATUS_IN_PROGRESS => [Order::STATUS_DELIVERED],
+            Order::STATUS_ACCEPTED => [Order::STATUS_IN_PROGRESS],
         ];
 
         $allowed = $validTransitions[$order->status] ?? [];
@@ -135,13 +133,6 @@ class DriverService
         $order->update(['status' => $status]);
 
         $this->orderService->logStatus($order, $status, $driver->id, $note);
-
-        // When an order is delivered the platform_fee becomes something the
-        // driver owes — refresh the profile's outstanding_balance (and the
-        // policy-driven is_blocked flag) so the next assignment sees it.
-        if ($status === Order::STATUS_DELIVERED) {
-            $this->driverPolicy->recomputeDriverState($driver);
-        }
 
         return $this->hideProtectedDeliveryDetailsForOrder(
             $order->load(['customer', 'statusLogs.changedBy'])

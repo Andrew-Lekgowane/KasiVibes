@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Register the role middleware alias
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'approved_driver' => \App\Http\Middleware\ApprovedDriverMiddleware::class,
         ]);
 
         // Pure token-based API — exclude all API routes from CSRF

@@ -20,7 +20,6 @@ class DriverUpdateOrderStatusRequest extends FormRequest
         return [
             'status' => $this->requiredStatusRules([
                 Order::STATUS_IN_PROGRESS,
-                Order::STATUS_DELIVERED,
             ]),
             'note' => $this->nullableNoteRules(),
         ];
