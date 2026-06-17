@@ -104,6 +104,9 @@ export const orderApi = {
 
   cancel: (orderId: number): Promise<Order> =>
     api.post<Order>(`/orders/${orderId}/cancel`).then((r) => r.data),
+
+  confirmDelivery: (orderId: number): Promise<Order> =>
+    api.post<Order>(`/orders/${orderId}/confirm-delivery`).then((r) => r.data),
 }
 
 // ─── Driver ──────────────────────────────────────────────────────────────────
@@ -303,6 +306,17 @@ export function getErrorMessage(error: unknown): string {
   }
   if (error instanceof Error) return error.message
   return 'An unexpected error occurred.'
+}
+
+export function getErrorFields(error: unknown): Record<string, string> {
+  if (!axios.isAxiosError(error)) return {}
+
+  const data = error.response?.data as ApiErrorResponse | undefined
+  if (!data?.errors) return {}
+
+  return Object.fromEntries(
+    Object.entries(data.errors).map(([field, messages]) => [field, messages.join(' ')])
+  )
 }
 
 export default api

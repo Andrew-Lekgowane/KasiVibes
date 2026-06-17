@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import type { SelectOption } from '@/components/ui/Input'
 import { LocationPicker } from '@/components/maps/LocationPicker'
-import { authApi, orderApi, getErrorMessage } from '@/lib/api'
+import { authApi, orderApi, getErrorFields, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { CreateOrderPayload, CustomerPaymentMethod, DeliveryType, PublicPricing, SavedLocation } from '@/lib/types'
 
@@ -128,6 +128,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   const allTanksSelected = form.tanks.every((t) => t.quantity_liters > 0)
   const savedLocations = user?.saved_locations ?? []
   const activeSavedLocation = user?.saved_locations?.find((loc) => loc.id === activeSavedLocationId) ?? null
+  const registeredArea = user?.default_location_name?.trim() ?? ''
 
   function setField<K extends keyof OrderFormState>(field: K, value: OrderFormState[K]): void {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -283,7 +284,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       if (!t.quantity_liters) e[`tank_${i}`] = 'Select a size for each tank.'
     })
     if (form.lat === null || form.lng === null) {
-      e.location = 'Select a delivery location using the map or current location button.'
+      e.location = 'Please select a delivery location using your current location or a saved location.'
     }
     if (!form.address.trim()) {
       e.address = 'Enter the place or area name for this delivery.'
@@ -355,6 +356,29 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       if (onClose) onClose()
       else router.push('/customer/orders')
     } catch (err) {
+      const fieldErrors = getErrorFields(err)
+      const nextErrors: Record<string, string> = {}
+
+      if (fieldErrors.address) {
+        nextErrors.address = fieldErrors.address
+      }
+
+      if (fieldErrors.lat || fieldErrors.lng) {
+        nextErrors.location = Array.from(new Set([fieldErrors.lat, fieldErrors.lng].filter(Boolean))).join(' ')
+      }
+
+      if (fieldErrors.scheduled_at) {
+        nextErrors.scheduled_at = fieldErrors.scheduled_at
+      }
+
+      if (fieldErrors.payment_method) {
+        nextErrors.payment_method = fieldErrors.payment_method
+      }
+
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...nextErrors }))
+      }
+
       toast.error(getErrorMessage(err))
     } finally {
       setLoading(false)
@@ -672,6 +696,12 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           </div>
         )}
 
+        {errors.location && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            {errors.location}
+          </div>
+        )}
+
        
       </div>
 
@@ -743,13 +773,36 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       )}
 
       <Input
+        id="delivery-area-name"
         label="Place / Area Name"
         value={form.address}
         error={errors.address}
+        helperText="Adding your area helps drivers respond faster because they can quickly tell where the customer is."
+        list={registeredArea ? 'registered-area-options' : undefined}
         placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
-        onChange={(e) => setField('address', e.target.value)}
+        onChange={(e) => {
+          setField('address', e.target.value)
+          clearError('address')
+        }}
         required
       />
+      {registeredArea && (
+        <datalist id="registered-area-options">
+          <option value={registeredArea} />
+        </datalist>
+      )}
+      {registeredArea && form.address.trim() !== registeredArea && (
+        <button
+          type="button"
+          onClick={() => {
+            setField('address', registeredArea)
+            clearError('address')
+          }}
+          className="inline-flex w-fit rounded-md border border-water-100 bg-water-50 px-3 py-1.5 text-xs font-semibold text-water-700 transition hover:bg-water-100"
+        >
+          Use registered area: {registeredArea}
+        </button>
+      )}
 
       <Textarea
         label="Notes (optional)"

@@ -13,18 +13,17 @@ import { SubmitPaymentModal } from '@/components/payments/SubmitPaymentModal'
 import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
-import type { DriverPaymentStats, OrderStatus } from '@/lib/types'
+import type { DriverPaymentStats } from '@/lib/types'
 import toast from 'react-hot-toast'
 
 type PendingAction =
   | { type: 'accept';    orderId: number }
   | { type: 'release';   orderId: number }
   | { type: 'start';     orderId: number }
-  | { type: 'delivered'; orderId: number }
   | null
 
 const ACTION_CONFIG: Record<
-  'accept' | 'release' | 'start' | 'delivered',
+  'accept' | 'release' | 'start',
   { title: string; message: string; confirmLabel: string; variant: 'primary' | 'danger' }
 > = {
   accept: {
@@ -45,16 +44,11 @@ const ACTION_CONFIG: Record<
     confirmLabel: 'Yes, Start Delivery',
     variant:      'primary',
   },
-  delivered: {
-    title:        'Mark as delivered?',
-    message:      'Only confirm once the customer has physically received the water. This action cannot be undone.',
-    confirmLabel: 'Yes, Delivered',
-    variant:      'primary',
-  },
 }
 
 export default function DriverDashboard(): React.JSX.Element {
   const { user } = useAuth()
+  const driverApproved = Boolean(user?.driver_profile?.is_approved)
 
   const {
     data: available,
@@ -62,8 +56,8 @@ export default function DriverDashboard(): React.JSX.Element {
     page: availablePage,
     setPage: setAvailablePage,
     refresh: refreshAvailable,
-  } = useAvailableOrders()
-  const { data: mine,      loading: loadingMine,      refresh: refreshMine      } = useDriverOrders()
+  } = useAvailableOrders(driverApproved)
+  const { data: mine,      refresh: refreshMine      } = useDriverOrders(driverApproved)
 
   const myOrders   = mine?.data ?? []
   const active     = myOrders.filter((o) => ['accepted', 'in_progress'].includes(o.status))
@@ -76,12 +70,17 @@ export default function DriverDashboard(): React.JSX.Element {
   const [showSubmitPayment, setShowSubmitPayment] = useState(false)
 
   const loadPaymentStats = useCallback(() => {
+    if (!driverApproved) {
+      setPaymentStats(null)
+      return
+    }
+
     driverApi.paymentStats()
       .then(setPaymentStats)
       .catch(() => {
         // Dashboard warnings are helpful, but order actions still surface hard policy errors.
       })
-  }, [])
+  }, [driverApproved])
 
   React.useEffect(() => { loadPaymentStats() }, [loadPaymentStats])
 
@@ -104,9 +103,8 @@ export default function DriverDashboard(): React.JSX.Element {
         refreshAvailable()
         refreshMine()
       } else {
-        const status: OrderStatus = pending.type === 'start' ? 'in_progress' : 'delivered'
-        await driverApi.updateStatus(pending.orderId, { status })
-        toast.success(pending.type === 'start' ? 'Delivery started!' : 'Order marked as delivered!')
+        await driverApi.updateStatus(pending.orderId, { status: 'in_progress' })
+        toast.success('Delivery started!')
         refreshMine()
       }
       setPending(null)
@@ -146,11 +144,22 @@ export default function DriverDashboard(): React.JSX.Element {
               Hello, {user?.name?.split(' ')[0]}
             </h2>
             <p className="text-sm text-gray-500 mt-0.5">
-              {totalAvail > 0
+              {!driverApproved
+                ? 'Your driver account is waiting for admin approval.'
+                : totalAvail > 0
                 ? `${totalAvail} order${totalAvail > 1 ? 's' : ''} available to accept.`
                 : 'No available orders right now.'}
             </p>
           </div>
+
+          {!driverApproved && (
+            <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3">
+              <p className="text-sm font-semibold text-yellow-900">Admin approval pending</p>
+              <p className="mt-1 text-sm text-yellow-800">
+                You can sign in now, but accepting and managing delivery orders unlocks after an admin approves your driver account.
+              </p>
+            </div>
+          )}
 
           {paymentStats && (
             <DriverPaymentWarningCard
@@ -165,11 +174,11 @@ export default function DriverDashboard(): React.JSX.Element {
           )}
 
           {/* Stats */}
-          <CompactStatGrid items={stats} className="grid-cols-3" />
+          {driverApproved && <CompactStatGrid items={stats} className="grid-cols-3" />}
         </div>
 
         {/* Active deliveries */}
-        {active.length > 0 && (
+        {driverApproved && active.length > 0 && (
           <div>
             <SectionHeader title="Active Deliveries" />
             <div className="space-y-3">
@@ -178,6 +187,7 @@ export default function DriverDashboard(): React.JSX.Element {
                   key={order.id}
                   order={order}
                   showNavigation
+                  showCreatedTime
                   actions={
                     <>
                       {order.status === 'accepted' && (
@@ -199,12 +209,9 @@ export default function DriverDashboard(): React.JSX.Element {
                         </>
                       )}
                       {order.status === 'in_progress' && (
-                        <Button
-                          size="sm"
-                          onClick={() => request({ type: 'delivered', orderId: order.id })}
-                        >
-                          Mark Delivered
-                        </Button>
+                        <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2 text-sm font-medium text-water-700">
+                          Awaiting customer confirmation
+                        </div>
                       )}
                     </>
                   }
@@ -225,7 +232,12 @@ export default function DriverDashboard(): React.JSX.Element {
             }
           />
 
-          {loadingAvailable ? (
+          {!driverApproved ? (
+            <EmptyState
+              title="Approval required"
+              description="Available orders will appear here after your driver account is approved."
+            />
+          ) : loadingAvailable ? (
             <PageLoader />
           ) : (available?.data ?? []).length === 0 ? (
             <EmptyState
@@ -239,6 +251,7 @@ export default function DriverDashboard(): React.JSX.Element {
                 <OrderCard
                   key={order.id}
                   order={order}
+                  showCreatedTime
                   actions={
                     <Button size="sm" onClick={() => request({ type: 'accept', orderId: order.id })}>
                       Accept Order

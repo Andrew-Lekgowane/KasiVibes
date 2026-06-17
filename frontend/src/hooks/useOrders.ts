@@ -41,12 +41,18 @@ export function useMyOrders(): PaginatedHookResult {
 
 // ─── Driver: available (pending) orders ──────────────────────────────────────
 
-export function useAvailableOrders(): PaginatedHookResult {
+export function useAvailableOrders(enabled = true): PaginatedHookResult {
   const [data,    setData]    = useState<PaginatedResponse<Order> | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
+  const [loading, setLoading] = useState<boolean>(enabled)
   const [page,    setPage]    = useState<number>(1)
 
   const fetch = useCallback(async (p: number): Promise<void> => {
+    if (!enabled) {
+      setData(null)
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     try {
       const result = await driverApi.availableOrders(p)
@@ -56,7 +62,7 @@ export function useAvailableOrders(): PaginatedHookResult {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => { void fetch(page) }, [page, fetch])
 
@@ -65,12 +71,18 @@ export function useAvailableOrders(): PaginatedHookResult {
 
 // ─── Driver: own accepted/active orders ──────────────────────────────────────
 
-export function useDriverOrders(): PaginatedHookResult {
+export function useDriverOrders(enabled = true): PaginatedHookResult {
   const [data,    setData]    = useState<PaginatedResponse<Order> | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
+  const [loading, setLoading] = useState<boolean>(enabled)
   const [page,    setPage]    = useState<number>(1)
 
   const fetch = useCallback(async (p: number): Promise<void> => {
+    if (!enabled) {
+      setData(null)
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     try {
       const result = await driverApi.myOrders(p)
@@ -80,7 +92,7 @@ export function useDriverOrders(): PaginatedHookResult {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => { void fetch(page) }, [page, fetch])
 

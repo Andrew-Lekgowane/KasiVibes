@@ -8,11 +8,14 @@ import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useAvailableOrders } from '@/hooks/useOrders'
+import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import toast from 'react-hot-toast'
 
 export default function DriverOrdersPage() {
-  const { data, loading, page, setPage, refresh } = useAvailableOrders()
+  const { user } = useAuth()
+  const driverApproved = Boolean(user?.driver_profile?.is_approved)
+  const { data, loading, page, setPage, refresh } = useAvailableOrders(driverApproved)
 
   const [pendingId,  setPendingId]  = useState<number | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -50,7 +53,14 @@ export default function DriverOrdersPage() {
           </Button>
         </div>
 
-        {loading ? (
+        {!driverApproved ? (
+          <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-5 text-center">
+            <p className="text-sm font-semibold text-yellow-900">Admin approval pending</p>
+            <p className="mt-1 text-sm text-yellow-800">
+              Available orders unlock after an admin approves your driver account.
+            </p>
+          </div>
+        ) : loading ? (
           <PageLoader />
         ) : orders.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
@@ -64,6 +74,7 @@ export default function DriverOrdersPage() {
               <OrderCard
                 key={order.id}
                 order={order}
+                showCreatedTime
                 actions={
                   <Button size="sm" onClick={() => requestAccept(order.id)}>
                     Accept Order

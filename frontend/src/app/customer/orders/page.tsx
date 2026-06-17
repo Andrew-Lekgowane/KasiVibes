@@ -1,18 +1,39 @@
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import Link from 'next/link'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { EmptyState } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { OrderCard } from '@/components/orders/OrderCard'
 import { useMyOrders } from '@/hooks/useOrders'
+import { getErrorMessage, orderApi } from '@/lib/api'
+import toast from 'react-hot-toast'
 
 export default function CustomerOrdersPage(): React.JSX.Element {
-  const { data, loading, page, setPage } = useMyOrders()
+  const { data, loading, page, setPage, refresh } = useMyOrders()
+  const [deliveryOrderId, setDeliveryOrderId] = useState<number | null>(null)
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false)
   const orders = data?.data ?? []
+
+  async function confirmDelivery(): Promise<void> {
+    if (deliveryOrderId === null) return
+
+    setConfirmingDelivery(true)
+    try {
+      await orderApi.confirmDelivery(deliveryOrderId)
+      toast.success('Delivery confirmed. Thank you!')
+      setDeliveryOrderId(null)
+      refresh()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setConfirmingDelivery(false)
+    }
+  }
 
   return (
     <DashboardLayout title="My Orders">
@@ -43,7 +64,18 @@ export default function CustomerOrdersPage(): React.JSX.Element {
           <>
             <div className="space-y-3 pt-1">
               {orders.map((order) => (
-                <OrderCard key={order.id} order={order} linkToDetail />
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  linkToDetail
+                  actions={
+                    order.status === 'in_progress' ? (
+                      <Button size="sm" onClick={() => setDeliveryOrderId(order.id)}>
+                        Confirm Delivery
+                      </Button>
+                    ) : null
+                  }
+                />
               ))}
             </div>
 
@@ -59,6 +91,16 @@ export default function CustomerOrdersPage(): React.JSX.Element {
           </>
         )}
       </div>
+
+      <ConfirmModal
+        open={deliveryOrderId !== null}
+        title="Confirm delivery?"
+        message="Confirm only after you have received the water. This will complete the order."
+        confirmLabel="Yes, Confirm Delivery"
+        loading={confirmingDelivery}
+        onConfirm={() => void confirmDelivery()}
+        onCancel={() => setDeliveryOrderId(null)}
+      />
     </DashboardLayout>
   )
 }

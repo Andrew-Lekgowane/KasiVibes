@@ -93,6 +93,8 @@ export default function OrderDetailPage(): React.JSX.Element {
   const [loading, setLoading] = useState<boolean>(true)
   const [cancelConfirm, setCancelConfirm] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [deliveryConfirm, setDeliveryConfirm] = useState(false)
+  const [confirmingDelivery, setConfirmingDelivery] = useState(false)
 
   const fetchOrder = useCallback(async (): Promise<void> => {
     if (!id) return
@@ -129,13 +131,21 @@ export default function OrderDetailPage(): React.JSX.Element {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <OrderStatusBadge status={order.status} />
-            {['pending', 'accepted', 'in_progress'].includes(order.status) && (
+            {['pending', 'accepted'].includes(order.status) && (
               <Button
                 variant="danger"
                 size="sm"
                 onClick={() => setCancelConfirm(true)}
               >
                 Cancel Order
+              </Button>
+            )}
+            {order.status === 'in_progress' && (
+              <Button
+                size="sm"
+                onClick={() => setDeliveryConfirm(true)}
+              >
+                Confirm Delivery
               </Button>
             )}
           </div>
@@ -195,7 +205,7 @@ export default function OrderDetailPage(): React.JSX.Element {
               </div>
             )}
             <div className="sm:col-span-2">
-              <dt className="text-gray-400">Delivery Address</dt>
+              <dt className="text-gray-400">Place/Area</dt>
               <dd className="font-medium text-gray-800">
                 {order.address ?? (
                   order.customer?.saved_locations?.find((loc) =>
@@ -289,6 +299,29 @@ export default function OrderDetailPage(): React.JSX.Element {
             }
           }}
           onCancel={() => setCancelConfirm(false)}
+        />
+
+        <ConfirmModal
+          open={deliveryConfirm}
+          title="Confirm delivery?"
+          message="Confirm only after you have received the water. This will complete the order."
+          confirmLabel="Yes, Confirm Delivery"
+          loading={confirmingDelivery}
+          onConfirm={async () => {
+            if (!order) return
+            setConfirmingDelivery(true)
+            try {
+              await orderApi.confirmDelivery(order.id)
+              toast.success('Delivery confirmed. Thank you!')
+              await fetchOrder()
+            } catch (err) {
+              toast.error(getErrorMessage(err))
+            } finally {
+              setConfirmingDelivery(false)
+              setDeliveryConfirm(false)
+            }
+          }}
+          onCancel={() => setDeliveryConfirm(false)}
         />
 
         <Button variant="secondary" onClick={() => router.push('/customer/orders')}>

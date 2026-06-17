@@ -12,6 +12,8 @@ interface OrderCardProps {
   linkToDetail?: boolean
   /** Reveals exact delivery navigation only while a driver is actively delivering. */
   showNavigation?: boolean
+  /** Shows created time with the date for driver-facing order lists. */
+  showCreatedTime?: boolean
 }
 
 function getGoogleMapsUrl(destinationLat: number, destinationLng: number, originLat?: number, originLng?: number): string {
@@ -28,7 +30,13 @@ function getGoogleMapsUrl(destinationLat: number, destinationLng: number, origin
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
-export function OrderCard({ order, actions, linkToDetail = false, showNavigation = false }: OrderCardProps): React.JSX.Element {
+export function OrderCard({
+  order,
+  actions,
+  linkToDetail = false,
+  showNavigation = false,
+  showCreatedTime = false,
+}: OrderCardProps): React.JSX.Element {
   const destinationLat = order.lat != null ? Number(order.lat) : null
   const destinationLng = order.lng != null ? Number(order.lng) : null
   const originLat = order.driver?.driver_profile?.current_lat != null ? Number(order.driver.driver_profile.current_lat) : null
@@ -102,7 +110,8 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
           </p>
 
           <p className="max-w-full truncate text-sm font-medium text-gray-600 sm:max-w-xs">
-            {order.address || 'No place name provided'}
+            <span className="font-semibold text-gray-500">Place/Area: </span>
+            {order.address || 'No place/area provided'}
           </p>
 
           {canRevealExactLocation && hasDestination && (
@@ -120,7 +129,7 @@ export function OrderCard({ order, actions, linkToDetail = false, showNavigation
 
         {/* Right — meta */}
         <div className="text-left text-xs text-gray-400 shrink-0 sm:text-right">
-          <p>{format(new Date(order.created_at), 'dd MMM yyyy')}</p>
+          <p>{format(new Date(order.created_at), showCreatedTime ? 'dd MMM yyyy, HH:mm' : 'dd MMM yyyy')}</p>
           {order.driver && (
             <p className="mt-1 text-gray-500">
               Driver:{' '}

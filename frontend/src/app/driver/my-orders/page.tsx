@@ -8,14 +8,17 @@ import { EmptyState } from '@/components/ui/Card'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useDriverOrders } from '@/hooks/useOrders'
+import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { OrderStatus } from '@/lib/types'
 import toast from 'react-hot-toast'
 
-type PendingAction = { orderId: number; action: 'in_progress' | 'delivered' | 'release' } | null
+type PendingAction = { orderId: number; action: 'in_progress' | 'release' } | null
 
 export default function DriverMyOrdersPage(): React.JSX.Element {
-  const { data, loading, refresh } = useDriverOrders()
+  const { user } = useAuth()
+  const driverApproved = Boolean(user?.driver_profile?.is_approved)
+  const { data, loading, refresh } = useDriverOrders(driverApproved)
 
   const [pending,   setPending]   = useState<PendingAction>(null)
   const [actioning, setActioning] = useState(false)
@@ -33,7 +36,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
         toast.success('Order released back to available pool.')
       } else {
         await driverApi.updateStatus(pending.orderId, { status: pending.action })
-        toast.success(pending.action === 'in_progress' ? 'Delivery started!' : 'Order marked as delivered!')
+        toast.success('Delivery started!')
       }
       setPending(null)
       refresh()
@@ -67,12 +70,9 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
     }
     if (status === 'in_progress') {
       return (
-        <Button
-          size="sm"
-          onClick={() => setPending({ orderId, action: 'delivered' })}
-        >
-          Mark Delivered
-        </Button>
+        <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2 text-sm font-medium text-water-700">
+          Awaiting customer confirmation
+        </div>
       )
     }
     return null
@@ -90,7 +90,12 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
           </Button>
         </div>
 
-        {loading ? (
+        {!driverApproved ? (
+          <EmptyState
+            title="Approval required"
+            description="Your deliveries will appear here after an admin approves your driver account."
+          />
+        ) : loading ? (
           <PageLoader />
         ) : orders.length === 0 ? (
           <EmptyState
@@ -111,6 +116,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
                       key={order.id}
                       order={order}
                       showNavigation
+                      showCreatedTime
                       actions={renderActions(order.id, order.status)}
                     />
                   ))}
@@ -125,7 +131,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
                 </h3>
                 <div className="space-y-3">
                   {history.map((order) => (
-                    <OrderCard key={order.id} order={order} showNavigation />
+                    <OrderCard key={order.id} order={order} showNavigation showCreatedTime />
                   ))}
                 </div>
               </section>
@@ -139,23 +145,17 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
         title={
           pending?.action === 'release'
             ? 'Release this order?'
-            : pending?.action === 'delivered'
-              ? 'Mark as delivered?'
-              : 'Start delivery?'
+            : 'Start delivery?'
         }
         message={
           pending?.action === 'release'
             ? 'The order will go back to the available pool and other drivers will be able to accept it.'
-            : pending?.action === 'delivered'
-              ? 'Only confirm once the customer has physically received the water. This cannot be undone.'
-              : 'This will notify the customer that you are on your way.'
+            : 'This will notify the customer that you are on your way.'
         }
         confirmLabel={
           pending?.action === 'release'
             ? 'Yes, Release'
-            : pending?.action === 'delivered'
-              ? 'Yes, Delivered'
-              : 'Yes, Start'
+            : 'Yes, Start'
         }
         variant={pending?.action === 'release' ? 'danger' : 'primary'}
         loading={actioning}
