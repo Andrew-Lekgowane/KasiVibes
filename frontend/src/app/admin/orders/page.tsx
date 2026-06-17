@@ -2,14 +2,23 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { Card, EmptyState } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Input, Select } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Input'
 import type { SelectOption } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
-import { Pagination } from '@/components/ui/Pagination'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableCheckbox,
+  TableHead,
+  TablePaginationFooter,
+  TableRow,
+  TableToolbar,
+} from '@/components/ui/Table'
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
 import { adminApi, getErrorMessage } from '@/lib/api'
@@ -260,7 +269,9 @@ export default function AdminOrdersPage(): React.JSX.Element {
   const [overriding,    setOverriding]    = useState<boolean>(false)
   const [assignOrder,   setAssignOrder]   = useState<Order | null>(null)
   const [cancelOrder,   setCancelOrder]   = useState<Order | null>(null)
+  const [bulkCancelOrders, setBulkCancelOrders] = useState<Order[] | null>(null)
   const [cancelling,    setCancelling]    = useState(false)
+  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
 
   const fetchOrders = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -275,6 +286,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
   }, [statusFilter, search, page])
 
   useEffect(() => { void fetchOrders() }, [fetchOrders])
+  useEffect(() => { setSelectedOrderIds([]) }, [statusFilter, search, page])
 
   function openOverride(order: Order) { setOverrideOrder(order); setNewStatus(order.status) }
 
@@ -308,74 +320,177 @@ export default function AdminOrdersPage(): React.JSX.Element {
     }
   }
 
+  async function handleBulkCancel(): Promise<void> {
+    if (!bulkCancelOrders || bulkCancelOrders.length === 0) return
+    setCancelling(true)
+    try {
+      await Promise.all(bulkCancelOrders.map((order) => (
+        adminApi.updateOrderStatus(order.id, { status: 'cancelled', note: 'Bulk cancelled by admin' })
+      )))
+      toast.success(`${bulkCancelOrders.length} order${bulkCancelOrders.length === 1 ? '' : 's'} cancelled.`)
+      setBulkCancelOrders(null)
+      setSelectedOrderIds([])
+      void fetchOrders()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const orders = data?.data ?? []
+  const visibleOrderIds = orders.map((order) => order.id)
+  const selectedOrderCount = selectedOrderIds.length
+  const allVisibleSelected = visibleOrderIds.length > 0 && visibleOrderIds.every((id) => selectedOrderIds.includes(id))
+  const someVisibleSelected = !allVisibleSelected && visibleOrderIds.some((id) => selectedOrderIds.includes(id))
+
+  function toggleVisibleOrders(checked: boolean) {
+    setSelectedOrderIds((current) => {
+      const withoutVisible = current.filter((id) => !visibleOrderIds.includes(id))
+      return checked ? [...withoutVisible, ...visibleOrderIds] : withoutVisible
+    })
+  }
+
+  function toggleOrderSelection(orderId: number, checked: boolean) {
+    setSelectedOrderIds((current) => (
+      checked
+        ? Array.from(new Set([...current, orderId]))
+        : current.filter((id) => id !== orderId)
+    ))
+  }
+
+  function selectedOrders(): Order[] {
+    return orders.filter((order) => selectedOrderIds.includes(order.id))
+  }
+
+  function viewSelectedOrder() {
+    const selected = selectedOrders()
+    if (selected.length !== 1) {
+      toast.error('Select one order to view.')
+      return
+    }
+    setViewOrderId(selected[0].id)
+  }
+
+  function cancelSelectedOrders() {
+    const selected = selectedOrders().filter((order) => !['delivered', 'cancelled'].includes(order.status))
+    if (selected.length === 0) {
+      toast.error('Select at least one active order to cancel.')
+      return
+    }
+    setBulkCancelOrders(selected)
+  }
 
   return (
     <DashboardLayout title="Manage Orders">
       <div className="space-y-4">
-        {/* Filters */}
-        <div className="flex gap-3 flex-wrap items-end">
-          <Input
-            placeholder="Search by ID, customer or address…"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-            className="flex-1 min-w-0 max-w-xs"
-          />
-          <Select
-            value={statusFilter}
-            options={STATUS_OPTIONS}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
-            className="w-44"
-          />
-          <Button variant="secondary" size="sm" onClick={() => void fetchOrders()}>Refresh</Button>
-        </div>
-
         {loading ? (
           <PageLoader />
         ) : orders.length === 0 ? (
           <EmptyState emoji="📋" title="No orders found" description="Try changing the status filter or search." />
         ) : (
-          <Card padding={false}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[780px]">
-                <thead className="border-b border-gray-100">
-                  <tr>
-                    {['ID', 'Customer', 'Driver', 'Qty (L)', 'Type', 'Status', 'Date', 'Actions'].map((h) => (
-                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider last:w-24">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {orders.map((order) => (
-                    <tr key={order.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 font-mono text-gray-400 text-xs">#{order.id}</td>
-                      <td className="px-4 py-3 font-medium text-gray-800">{order.customer?.name ?? '—'}</td>
-                      <td className="px-4 py-3 text-gray-500">{order.driver?.name ?? 'Unassigned'}</td>
-                      <td className="px-4 py-3 text-gray-700">{order.quantity_liters.toLocaleString()}</td>
-                      <td className="px-4 py-3 capitalize text-gray-500">{order.delivery_type}</td>
-                      <td className="px-4 py-3"><OrderStatusBadge status={order.status} /></td>
-                      <td className="px-4 py-3 text-gray-400 text-xs">{format(new Date(order.created_at), 'dd MMM yy')}</td>
-                      <td className="px-4 py-3">
-                        <OrderRowActions
-                          order={order}
-                          onView={() => setViewOrderId(order.id)}
-                          onOverride={() => openOverride(order)}
-                          onAssign={() => setAssignOrder(order)}
-                          onCancel={() => setCancelOrder(order)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="px-4 pb-3">
-              <Pagination currentPage={data?.current_page ?? 1} lastPage={data?.last_page ?? 1} total={data?.total} onPrev={() => setPage((p) => p - 1)} onNext={() => setPage((p) => p + 1)} />
-            </div>
-          </Card>
+          <Table
+            minWidth="780px"
+            toolbar={
+              <TableToolbar
+                searchValue={search}
+                searchPlaceholder="Search by ID, customer or address..."
+                onSearchChange={(value) => { setSearch(value); setPage(1) }}
+                filters={
+                  <Select
+                    value={statusFilter}
+                    options={STATUS_OPTIONS}
+                    onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
+                    className="h-11 w-full sm:w-44"
+                  />
+                }
+                primaryActions={[
+                  {
+                    label: 'Delete Selected',
+                    variant: 'danger',
+                    icon: 'trash',
+                    count: selectedOrderCount,
+                    disabled: selectedOrderCount === 0 || cancelling,
+                    onClick: cancelSelectedOrders,
+                  },
+                ]}
+                secondaryActions={[
+                  {
+                    label: 'View',
+                    icon: 'grid',
+                    onClick: () => {
+                      if (selectedOrderCount === 1) viewSelectedOrder()
+                      else toast.success('Table view is active.')
+                    },
+                  },
+                ]}
+              />
+            }
+            footer={
+              <TablePaginationFooter
+                currentPage={data?.current_page ?? 1}
+                lastPage={data?.last_page ?? 1}
+                total={data?.total}
+                perPage={data?.per_page}
+                onPrev={() => setPage((p) => p - 1)}
+                onNext={() => setPage((p) => p + 1)}
+              />
+            }
+          >
+            <TableHead
+              columns={[
+                {
+                  key: 'select',
+                  label: (
+                    <TableCheckbox
+                      checked={allVisibleSelected}
+                      indeterminate={someVisibleSelected}
+                      label="Select visible orders"
+                      onChange={toggleVisibleOrders}
+                    />
+                  ),
+                  className: 'w-12 px-3',
+                },
+                'ID',
+                'Customer',
+                'Driver',
+                'Qty (L)',
+                'Type',
+                'Status',
+                'Date',
+                'Actions',
+              ]}
+            />
+            <TableBody>
+              {orders.map((order) => (
+                <TableRow key={order.id} selected={selectedOrderIds.includes(order.id)}>
+                  <TableCell className="w-12 px-3">
+                    <TableCheckbox
+                      checked={selectedOrderIds.includes(order.id)}
+                      label={`Select order ${order.id}`}
+                      onChange={(checked) => toggleOrderSelection(order.id, checked)}
+                    />
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-gray-400">#{order.id}</TableCell>
+                  <TableCell className="font-medium text-gray-800">{order.customer?.name ?? '—'}</TableCell>
+                  <TableCell className="text-gray-500">{order.driver?.name ?? 'Unassigned'}</TableCell>
+                  <TableCell>{order.quantity_liters.toLocaleString()}</TableCell>
+                  <TableCell className="capitalize text-gray-500">{order.delivery_type}</TableCell>
+                  <TableCell><OrderStatusBadge status={order.status} /></TableCell>
+                  <TableCell className="text-xs text-gray-400">{format(new Date(order.created_at), 'dd MMM yy')}</TableCell>
+                  <TableCell>
+                    <OrderRowActions
+                      order={order}
+                      onView={() => setViewOrderId(order.id)}
+                      onOverride={() => openOverride(order)}
+                      onAssign={() => setAssignOrder(order)}
+                      onCancel={() => setCancelOrder(order)}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
 
@@ -409,6 +524,17 @@ export default function AdminOrdersPage(): React.JSX.Element {
         loading={cancelling}
         onConfirm={() => void handleCancel()}
         onCancel={() => setCancelOrder(null)}
+      />
+
+      <ConfirmModal
+        open={bulkCancelOrders !== null}
+        title={`Cancel ${bulkCancelOrders?.length ?? 0} selected order${bulkCancelOrders?.length === 1 ? '' : 's'}?`}
+        message="Selected active orders will be marked as cancelled. Delivered and already-cancelled orders are skipped."
+        confirmLabel="Yes, Cancel Selected"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={() => void handleBulkCancel()}
+        onCancel={() => setBulkCancelOrders(null)}
       />
     </DashboardLayout>
   )

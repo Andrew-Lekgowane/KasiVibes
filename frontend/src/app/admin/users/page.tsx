@@ -2,16 +2,25 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { Card, EmptyState } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import type { SelectOption } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
-import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableCheckbox,
+  TableHead,
+  TablePaginationFooter,
+  TableRow,
+  TableToolbar,
+} from '@/components/ui/Table'
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
 import { adminApi, getErrorMessage } from '@/lib/api'
 import type { Order, PaginatedResponse, User, UserRole } from '@/lib/types'
@@ -34,6 +43,7 @@ const roleBadgeColor: Record<UserRole, 'blue' | 'orange' | 'gray'> = {
 }
 
 type DeletePending = { userId: number; name: string } | null
+type BulkDeletePending = Array<{ userId: number; name: string }> | null
 
 // ─── View User Modal ──────────────────────────────────────────────────────────
 
@@ -113,41 +123,36 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
                 {user.role === 'driver' ? `Deliveries (${orders.length})` : `Orders (${orders.length})`}
               </p>
-              <div className="border border-gray-100 rounded-lg overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="bg-gray-50 border-b border-gray-100">
-                    <tr>
-                      <th className="text-left px-3 py-2 text-gray-500 font-semibold">ID</th>
-                      <th className="text-left px-3 py-2 text-gray-500 font-semibold">
-                        {user.role === 'driver' ? 'Customer' : 'Driver'}
-                      </th>
-                      <th className="text-left px-3 py-2 text-gray-500 font-semibold">Qty</th>
-                      <th className="text-left px-3 py-2 text-gray-500 font-semibold">Status</th>
-                      <th className="text-left px-3 py-2 text-gray-500 font-semibold">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {pagedOrders.map((o) => (
-                      <tr key={o.id} className="hover:bg-gray-50">
-                        <td className="px-3 py-2 font-mono text-gray-400">#{o.id}</td>
-                        <td className="px-3 py-2 text-gray-600">
-                          {user.role === 'driver' ? (o.customer?.name ?? '—') : (o.driver?.name ?? 'Unassigned')}
-                        </td>
-                        <td className="px-3 py-2 text-gray-600">{o.quantity_liters.toLocaleString()} L</td>
-                        <td className="px-3 py-2"><OrderStatusBadge status={o.status} /></td>
-                        <td className="px-3 py-2 text-gray-400">{format(new Date(o.created_at), 'dd MMM yy')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pagination
-                currentPage={currentOrdersPage}
-                lastPage={ordersLastPage}
-                total={orders.length}
-                onPrev={() => setOrdersPage((page) => Math.max(1, page - 1))}
-                onNext={() => setOrdersPage((page) => Math.min(ordersLastPage, page + 1))}
-              />
+              <Table
+                minWidth="560px"
+                className="text-xs"
+                footer={
+                  <TablePaginationFooter
+                    currentPage={currentOrdersPage}
+                    lastPage={ordersLastPage}
+                    total={orders.length}
+                    perPage={ordersPageSize}
+                    itemLabel={user.role === 'driver' ? 'deliveries' : 'orders'}
+                    onPrev={() => setOrdersPage((page) => Math.max(1, page - 1))}
+                    onNext={() => setOrdersPage((page) => Math.min(ordersLastPage, page + 1))}
+                  />
+                }
+              >
+                <TableHead columns={['ID', user.role === 'driver' ? 'Customer' : 'Driver', 'Qty', 'Status', 'Date']} />
+                <TableBody>
+                  {pagedOrders.map((o) => (
+                    <TableRow key={o.id}>
+                      <TableCell className="font-mono text-gray-400">#{o.id}</TableCell>
+                      <TableCell className="text-gray-600">
+                        {user.role === 'driver' ? (o.customer?.name ?? '—') : (o.driver?.name ?? 'Unassigned')}
+                      </TableCell>
+                      <TableCell className="text-gray-600">{o.quantity_liters.toLocaleString()} L</TableCell>
+                      <TableCell><OrderStatusBadge status={o.status} /></TableCell>
+                      <TableCell className="text-gray-400">{format(new Date(o.created_at), 'dd MMM yy')}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
           )}
           {orders.length === 0 && (
@@ -288,9 +293,11 @@ export default function AdminUsersPage(): React.JSX.Element {
   const [viewUserId,    setViewUserId]    = useState<number | null>(null)
   const [editUser,      setEditUser]      = useState<User | null>(null)
   const [deletePending, setDeletePending] = useState<DeletePending>(null)
+  const [bulkDeletePending, setBulkDeletePending] = useState<BulkDeletePending>(null)
   const [deleting,      setDeleting]      = useState(false)
   const [acting,        setActing]        = useState<boolean>(false)
   const [pending,       setPending]       = useState<{ userId: number; type: 'approve' | 'suspend' } | null>(null)
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([])
 
   const fetchUsers = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -305,6 +312,7 @@ export default function AdminUsersPage(): React.JSX.Element {
   }, [role, search, page])
 
   useEffect(() => { void fetchUsers() }, [fetchUsers])
+  useEffect(() => { setSelectedUserIds([]) }, [role, search, page])
 
   async function confirmDriverAction(): Promise<void> {
     if (!pending) return
@@ -341,80 +349,192 @@ export default function AdminUsersPage(): React.JSX.Element {
     }
   }
 
+  async function confirmBulkDelete(): Promise<void> {
+    if (!bulkDeletePending || bulkDeletePending.length === 0) return
+    setDeleting(true)
+    let deleted = 0
+    let firstError: string | null = null
+
+    for (const user of bulkDeletePending) {
+      try {
+        await adminApi.deleteUser(user.userId)
+        deleted += 1
+      } catch (err) {
+        firstError ??= `${user.name}: ${getErrorMessage(err)}`
+      }
+    }
+
+    if (deleted > 0) {
+      toast.success(`${deleted} user${deleted === 1 ? '' : 's'} deleted.`)
+    }
+    if (firstError) {
+      toast.error(`Some users could not be deleted. ${firstError}`)
+    }
+
+    setDeleting(false)
+    setBulkDeletePending(null)
+    setSelectedUserIds([])
+    void fetchUsers()
+  }
+
   function handleUserSaved(updated: User) {
     setEditUser(null)
     setData((prev) => prev ? { ...prev, data: prev.data.map((u) => u.id === updated.id ? updated : u) } : prev)
   }
 
   const users = data?.data ?? []
+  const visibleUserIds = users.map((user) => user.id)
+  const selectedUserCount = selectedUserIds.length
+  const allVisibleSelected = visibleUserIds.length > 0 && visibleUserIds.every((id) => selectedUserIds.includes(id))
+  const someVisibleSelected = !allVisibleSelected && visibleUserIds.some((id) => selectedUserIds.includes(id))
+
+  function toggleVisibleUsers(checked: boolean) {
+    setSelectedUserIds((current) => {
+      const withoutVisible = current.filter((id) => !visibleUserIds.includes(id))
+      return checked ? [...withoutVisible, ...visibleUserIds] : withoutVisible
+    })
+  }
+
+  function toggleUserSelection(userId: number, checked: boolean) {
+    setSelectedUserIds((current) => (
+      checked
+        ? Array.from(new Set([...current, userId]))
+        : current.filter((id) => id !== userId)
+    ))
+  }
+
+  function selectedUsers(): User[] {
+    return users.filter((user) => selectedUserIds.includes(user.id))
+  }
+
+  function viewSelectedUser() {
+    const selected = selectedUsers()
+    if (selected.length !== 1) {
+      toast.error('Select one user to view.')
+      return
+    }
+    setViewUserId(selected[0].id)
+  }
+
+  function deleteSelectedUsers() {
+    const selected = selectedUsers()
+    if (selected.length === 0) {
+      toast.error('Select at least one user to delete.')
+      return
+    }
+    setBulkDeletePending(selected.map((user) => ({ userId: user.id, name: user.name })))
+  }
 
   return (
     <DashboardLayout title="Manage Users">
       <div className="space-y-4">
-        {/* Filters */}
-        <div className="flex flex-wrap gap-3">
-          <Input
-            placeholder="Search by name or email…"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-            className="flex-1 min-w-0 max-w-xs"
-          />
-          <Select
-            value={role}
-            options={ROLE_OPTIONS}
-            onChange={(e) => { setRole(e.target.value); setPage(1) }}
-            className="w-40"
-          />
-        </div>
-
         {loading ? (
           <PageLoader />
         ) : users.length === 0 ? (
           <EmptyState emoji="👤" title="No users found" description="Try adjusting your search or filter." />
         ) : (
-          <Card padding={false}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[640px]">
-                <thead className="border-b border-gray-100">
-                  <tr>
-                    {['Name', 'Email', 'Phone', 'Role', 'Status', 'Actions'].map((h) => (
-                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider last:w-24">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {users.map((user) => (
-                    <tr key={user.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-gray-800">{user.name}</td>
-                      <td className="px-4 py-3 text-gray-500 max-w-[180px] truncate">{user.email}</td>
-                      <td className="px-4 py-3 text-gray-500">{user.phone || '—'}</td>
-                      <td className="px-4 py-3"><Badge color={roleBadgeColor[user.role]}>{user.role}</Badge></td>
-                      <td className="px-4 py-3">
-                        {user.role === 'driver'
-                          ? <Badge color={user.driver_profile?.is_approved ? 'green' : 'yellow'}>{user.driver_profile?.is_approved ? 'Approved' : 'Pending'}</Badge>
-                          : <Badge color="gray">Active</Badge>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <UserRow user={user} acting={acting}
-                          onView={() => setViewUserId(user.id)}
-                          onEdit={() => setEditUser(user)}
-                          onApprove={() => setPending({ userId: user.id, type: 'approve' })}
-                          onSuspend={() => setPending({ userId: user.id, type: 'suspend' })}
-                          onDelete={() => setDeletePending({ userId: user.id, name: user.name })}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="px-4 pb-3">
-              <Pagination currentPage={data?.current_page ?? 1} lastPage={data?.last_page ?? 1} total={data?.total} onPrev={() => setPage((p) => p - 1)} onNext={() => setPage((p) => p + 1)} />
-            </div>
-          </Card>
+          <Table
+            minWidth="640px"
+            toolbar={
+              <TableToolbar
+                searchValue={search}
+                searchPlaceholder="Search by name or email..."
+                onSearchChange={(value) => { setSearch(value); setPage(1) }}
+                filters={
+                  <Select
+                    value={role}
+                    options={ROLE_OPTIONS}
+                    onChange={(e) => { setRole(e.target.value); setPage(1) }}
+                    className="h-11 w-full sm:w-40"
+                  />
+                }
+                primaryActions={[
+                  {
+                    label: 'Delete Selected',
+                    variant: 'danger',
+                    icon: 'trash',
+                    count: selectedUserCount,
+                    disabled: selectedUserCount === 0 || deleting,
+                    onClick: deleteSelectedUsers,
+                  },
+                ]}
+                secondaryActions={[
+                  {
+                    label: 'View',
+                    icon: 'grid',
+                    onClick: () => {
+                      if (selectedUserCount === 1) viewSelectedUser()
+                      else toast.success('Table view is active.')
+                    },
+                  },
+                ]}
+              />
+            }
+            footer={
+              <TablePaginationFooter
+                currentPage={data?.current_page ?? 1}
+                lastPage={data?.last_page ?? 1}
+                total={data?.total}
+                perPage={data?.per_page}
+                onPrev={() => setPage((p) => p - 1)}
+                onNext={() => setPage((p) => p + 1)}
+              />
+            }
+          >
+            <TableHead
+              columns={[
+                {
+                  key: 'select',
+                  label: (
+                    <TableCheckbox
+                      checked={allVisibleSelected}
+                      indeterminate={someVisibleSelected}
+                      label="Select visible users"
+                      onChange={toggleVisibleUsers}
+                    />
+                  ),
+                  className: 'w-12 px-3',
+                },
+                'Name',
+                'Email',
+                'Phone',
+                'Role',
+                'Status',
+                'Actions',
+              ]}
+            />
+            <TableBody>
+              {users.map((user) => (
+                <TableRow key={user.id} selected={selectedUserIds.includes(user.id)}>
+                  <TableCell className="w-12 px-3">
+                    <TableCheckbox
+                      checked={selectedUserIds.includes(user.id)}
+                      label={`Select ${user.name}`}
+                      onChange={(checked) => toggleUserSelection(user.id, checked)}
+                    />
+                  </TableCell>
+                  <TableCell className="font-medium text-gray-800">{user.name}</TableCell>
+                  <TableCell className="max-w-[180px] truncate text-gray-500">{user.email}</TableCell>
+                  <TableCell className="text-gray-500">{user.phone || '—'}</TableCell>
+                  <TableCell><Badge color={roleBadgeColor[user.role]}>{user.role}</Badge></TableCell>
+                  <TableCell>
+                    {user.role === 'driver'
+                      ? <Badge color={user.driver_profile?.is_approved ? 'green' : 'yellow'}>{user.driver_profile?.is_approved ? 'Approved' : 'Pending'}</Badge>
+                      : <Badge color="gray">Active</Badge>}
+                  </TableCell>
+                  <TableCell>
+                    <UserRow user={user} acting={acting}
+                      onView={() => setViewUserId(user.id)}
+                      onEdit={() => setEditUser(user)}
+                      onApprove={() => setPending({ userId: user.id, type: 'approve' })}
+                      onSuspend={() => setPending({ userId: user.id, type: 'suspend' })}
+                      onDelete={() => setDeletePending({ userId: user.id, name: user.name })}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
 
@@ -441,6 +561,17 @@ export default function AdminUsersPage(): React.JSX.Element {
         loading={deleting}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeletePending(null)}
+      />
+
+      <ConfirmModal
+        open={bulkDeletePending !== null}
+        title={`Delete ${bulkDeletePending?.length ?? 0} selected user${bulkDeletePending?.length === 1 ? '' : 's'}?`}
+        message="This will permanently delete the selected accounts. Pending customer orders may be cancelled and active driver deliveries may be unassigned."
+        confirmLabel="Yes, Delete Selected"
+        variant="danger"
+        loading={deleting}
+        onConfirm={() => void confirmBulkDelete()}
+        onCancel={() => setBulkDeletePending(null)}
       />
     </DashboardLayout>
   )

@@ -60,6 +60,57 @@ export function StatCard({ label, value, icon, color = 'blue' }: StatCardProps):
   )
 }
 
+// ─── CompactStatGrid ─────────────────────────────────────────────────────────
+
+interface CompactStatItem {
+  label: string
+  mobileLabel?: string
+  value: string | number
+  color?: StatColor
+}
+
+interface CompactStatGridProps {
+  items: CompactStatItem[]
+  className?: string
+}
+
+const compactStatClasses: Record<StatColor, string> = {
+  blue:   'border-water-100 bg-water-50/80 text-water-700',
+  green:  'border-green-100 bg-green-50/80 text-green-700',
+  yellow: 'border-yellow-100 bg-yellow-50/70 text-yellow-700',
+  red:    'border-red-100 bg-red-50/80 text-red-700',
+  gray:   'border-slate-200 bg-slate-50 text-slate-700',
+  orange: 'border-orange-100 bg-orange-50/80 text-orange-700',
+}
+
+export function CompactStatGrid({ items, className = 'grid-cols-3' }: CompactStatGridProps): React.JSX.Element {
+  return (
+    <div className={['grid gap-2 sm:gap-3', className].join(' ')}>
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className={[
+            'rounded-lg border px-2 py-2.5 text-center shadow-card sm:px-4 sm:py-4',
+            compactStatClasses[item.color ?? 'blue'],
+          ].join(' ')}
+        >
+          <p className="text-lg font-bold leading-none sm:text-2xl">{item.value}</p>
+          <p className="mt-1 text-[10px] font-medium leading-tight text-gray-600 sm:text-sm">
+            {item.mobileLabel ? (
+              <>
+                <span className="sm:hidden">{item.mobileLabel}</span>
+                <span className="hidden sm:inline">{item.label}</span>
+              </>
+            ) : (
+              item.label
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ─── EmptyState ───────────────────────────────────────────────────────────────
 
 interface EmptyStateProps {

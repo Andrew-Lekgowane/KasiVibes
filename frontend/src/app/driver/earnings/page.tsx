@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { PlatformPaymentAccountCard } from '@/components/payments/PlatformPaymentAccountCard'
+import { DriverPaymentWarningCard } from '@/components/payments/DriverPaymentWarningCard'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { DriverEarnings } from '@/lib/types'
 
@@ -41,6 +42,11 @@ export default function DriverEarningsPage(): React.JSX.Element {
   return (
     <DashboardLayout title="Earnings">
       <div className="max-w-2xl mx-auto space-y-6">
+        <div className="sticky-page-summary flex justify-end">
+          <Button className="w-full sm:w-auto" onClick={() => router.push('/driver/payments')}>
+            Go to My Payments
+          </Button>
+        </div>
 
         {loading && <PageLoader />}
         {error   && <p className="text-red-500 text-sm">{error}</p>}
@@ -117,35 +123,18 @@ export default function DriverEarningsPage(): React.JSX.Element {
               )
             })()}
 
-            {data.payment_warning_message && (
-              <Card className={data.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className={['text-sm font-bold', data.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
-                      {data.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
-                    </p>
-                    <p className={['mt-1 text-sm', data.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
-                      {data.payment_warning_message}
-                    </p>
-                  </div>
-                  <div className="text-right text-xs font-semibold text-gray-500">
-                    <p>{data.threshold_percent}% used</p>
-                    <p>{fmt(data.platform_fee_outstanding ?? data.platform_fee_owed)} / {fmt(data.payment_threshold ?? 0)}</p>
-                  </div>
-                </div>
-              </Card>
-            )}
+            <DriverPaymentWarningCard
+              level={data.payment_warning_level ?? 'none'}
+              message={data.payment_warning_message ?? null}
+              thresholdPercent={data.threshold_percent}
+              balanceOutstanding={data.platform_fee_outstanding ?? data.platform_fee_owed}
+              paymentThreshold={data.payment_threshold ?? 0}
+            />
 
             <PlatformPaymentAccountCard
               amount={fmt(data.platform_fee_outstanding ?? data.platform_fee_owed)}
               reference="Your driver name or phone number"
             />
-
-            <div className="flex justify-end">
-              <Button onClick={() => router.push('/driver/payments')}>
-                Go to My Payments
-              </Button>
-            </div>
 
             {/* ── Stats row ── */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

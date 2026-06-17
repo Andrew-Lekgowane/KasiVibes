@@ -1,13 +1,15 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { Card, StatCard, EmptyState, SectionHeader } from '@/components/ui/Card'
+import { CompactStatGrid, EmptyState, SectionHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { OrderCard } from '@/components/orders/OrderCard'
+import { DriverPaymentWarningCard } from '@/components/payments/DriverPaymentWarningCard'
+import { SubmitPaymentModal } from '@/components/payments/SubmitPaymentModal'
 import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
@@ -71,14 +73,17 @@ export default function DriverDashboard(): React.JSX.Element {
   const [pending,   setPending]   = useState<PendingAction>(null)
   const [actioning, setActioning] = useState(false)
   const [paymentStats, setPaymentStats] = useState<DriverPaymentStats | null>(null)
+  const [showSubmitPayment, setShowSubmitPayment] = useState(false)
 
-  React.useEffect(() => {
+  const loadPaymentStats = useCallback(() => {
     driverApi.paymentStats()
       .then(setPaymentStats)
       .catch(() => {
         // Dashboard warnings are helpful, but order actions still surface hard policy errors.
       })
   }, [])
+
+  React.useEffect(() => { loadPaymentStats() }, [loadPaymentStats])
 
   function request(action: PendingAction) {
     setPending(action)
@@ -113,11 +118,28 @@ export default function DriverDashboard(): React.JSX.Element {
   }
 
   const cfg = pending ? ACTION_CONFIG[pending.type] : null
+  const stats = [
+    {
+      label: 'Available',
+      value: totalAvail,
+      color: 'yellow' as const,
+    },
+    {
+      label: 'Active',
+      value: active.length,
+      color: 'blue' as const,
+    },
+    {
+      label: 'Delivered',
+      value: delivered,
+      color: 'green' as const,
+    },
+  ]
 
   return (
     <DashboardLayout title="Driver Dashboard">
       <div className="space-y-6">
-        <div className="sticky-page-summary space-y-4">
+        <div className="sticky-page-summary space-y-3">
           {/* Welcome */}
           <div>
             <h2 className="text-xl font-semibold text-gray-800">
@@ -130,33 +152,20 @@ export default function DriverDashboard(): React.JSX.Element {
             </p>
           </div>
 
-          {paymentStats?.payment_warning_message && (
-            <Card className={paymentStats.payment_warning_level === 'blocked' ? 'border-red-100 bg-red-50/80' : 'border-yellow-100 bg-yellow-50/80'}>
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <p className={['text-sm font-bold', paymentStats.payment_warning_level === 'blocked' ? 'text-red-800' : 'text-yellow-900'].join(' ')}>
-                    {paymentStats.payment_warning_level === 'blocked' ? 'Payment limit reached' : 'Getting close to payment limit'}
-                  </p>
-                  <p className={['mt-1 text-sm', paymentStats.payment_warning_level === 'blocked' ? 'text-red-700' : 'text-yellow-800'].join(' ')}>
-                    {paymentStats.payment_warning_message}
-                  </p>
-                </div>
-                <div className="text-right text-xs font-semibold text-gray-500">
-                  <p>{paymentStats.threshold_percent}% used</p>
-                  <p>
-                    {`R ${paymentStats.balance_outstanding.toFixed(2)}`} / {`R ${paymentStats.payment_threshold.toFixed(2)}`}
-                  </p>
-                </div>
-              </div>
-            </Card>
+          {paymentStats && (
+            <DriverPaymentWarningCard
+              level={paymentStats.payment_warning_level}
+              message={paymentStats.payment_warning_message}
+              thresholdPercent={paymentStats.threshold_percent}
+              balanceOutstanding={paymentStats.balance_outstanding}
+              paymentThreshold={paymentStats.payment_threshold}
+              onSubmitPayment={() => setShowSubmitPayment(true)}
+              actionLabel={paymentStats.payment_warning_level === 'blocked' ? 'Pay Now' : 'Submit Payment'}
+            />
           )}
 
           {/* Stats */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Available Orders"  value={totalAvail}    color="yellow" />
-            <StatCard label="Active Deliveries" value={active.length} color="blue"   />
-            <StatCard label="Delivered"         value={delivered}     color="green"  />
-          </div>
+          <CompactStatGrid items={stats} className="grid-cols-3" />
         </div>
 
         {/* Active deliveries */}
@@ -263,6 +272,17 @@ export default function DriverDashboard(): React.JSX.Element {
           onCancel={() => setPending(null)}
         />
       )}
+
+      <SubmitPaymentModal
+        open={showSubmitPayment}
+        onClose={() => setShowSubmitPayment(false)}
+        onDone={() => {
+          setShowSubmitPayment(false)
+          loadPaymentStats()
+        }}
+        balanceOwed={paymentStats?.balance_outstanding ?? 0}
+        pendingAmount={paymentStats?.total_pending_amount ?? 0}
+      />
     </DashboardLayout>
   )
 }

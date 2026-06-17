@@ -147,6 +147,7 @@ export default function RegisterPage() {
             error={errors.default_location_name}
             onChange={(e) => set('default_location_name', e.target.value)}
             placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+            className="placeholder:text-gray-500"
             required
           />
         )}

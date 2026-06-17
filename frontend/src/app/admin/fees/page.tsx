@@ -8,7 +8,17 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
-import { Pagination } from '@/components/ui/Pagination'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableCheckbox,
+  TableFoot,
+  TableHead,
+  TablePaginationFooter,
+  TableRow,
+  TableToolbar,
+} from '@/components/ui/Table'
 import { adminApi, getErrorMessage } from '@/lib/api'
 import type { AdminDriverFees, PlatformSettings } from '@/lib/types'
 
@@ -89,6 +99,8 @@ export default function AdminFeesPage(): React.JSX.Element {
   const [payfastMessage, setPayfastMessage] = useState('')
   const [customerPayfastMessage, setCustomerPayfastMessage] = useState('')
   const [driverFeePage, setDriverFeePage] = useState(1)
+  const [driverFeeSearch, setDriverFeeSearch] = useState('')
+  const [selectedDriverFeeIds, setSelectedDriverFeeIds] = useState<number[]>([])
 
   // Commission edit modal
   const [editCommission, setEditCommission] = useState(false)
@@ -108,6 +120,10 @@ export default function AdminFeesPage(): React.JSX.Element {
   }
 
   useEffect(load, [])
+  useEffect(() => {
+    setDriverFeePage(1)
+    setSelectedDriverFeeIds([])
+  }, [driverFeeSearch])
 
   async function saveCommission(percent: number) {
     try {
@@ -156,12 +172,41 @@ export default function AdminFeesPage(): React.JSX.Element {
 
   const driverFeePageSize = 6
   const driverFees = data?.drivers ?? []
-  const driverFeeLastPage = Math.max(1, Math.ceil(driverFees.length / driverFeePageSize))
+  const filteredDriverFees = driverFeeSearch.trim()
+    ? driverFees.filter((driver) => {
+      const needle = driverFeeSearch.trim().toLowerCase()
+      return [
+        driver.name,
+        driver.email,
+        driver.phone,
+        driver.vehicle_plate,
+      ].some((value) => value.toLowerCase().includes(needle))
+    })
+    : driverFees
+  const driverFeeLastPage = Math.max(1, Math.ceil(filteredDriverFees.length / driverFeePageSize))
   const currentDriverFeePage = Math.min(driverFeePage, driverFeeLastPage)
-  const pagedDriverFees = driverFees.slice(
+  const pagedDriverFees = filteredDriverFees.slice(
     (currentDriverFeePage - 1) * driverFeePageSize,
     currentDriverFeePage * driverFeePageSize,
   )
+  const visibleDriverFeeIds = pagedDriverFees.map((driver) => driver.driver_id)
+  const allVisibleFeesSelected = visibleDriverFeeIds.length > 0 && visibleDriverFeeIds.every((id) => selectedDriverFeeIds.includes(id))
+  const someVisibleFeesSelected = !allVisibleFeesSelected && visibleDriverFeeIds.some((id) => selectedDriverFeeIds.includes(id))
+
+  function toggleVisibleDriverFees(checked: boolean) {
+    setSelectedDriverFeeIds((current) => {
+      const withoutVisible = current.filter((id) => !visibleDriverFeeIds.includes(id))
+      return checked ? [...withoutVisible, ...visibleDriverFeeIds] : withoutVisible
+    })
+  }
+
+  function toggleDriverFeeSelection(driverId: number, checked: boolean) {
+    setSelectedDriverFeeIds((current) => (
+      checked
+        ? Array.from(new Set([...current, driverId]))
+        : current.filter((id) => id !== driverId)
+    ))
+  }
 
   return (
     <DashboardLayout title="Platform Fees">
@@ -347,61 +392,97 @@ export default function AdminFeesPage(): React.JSX.Element {
               {data.drivers.length === 0 ? (
                 <div className="px-5 py-10 text-center text-gray-400 text-sm">No approved drivers yet.</div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm min-w-[760px]">
-                    <thead>
-                      <tr className="border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wider">
-                        <th className="px-5 py-3 text-left font-medium">Driver</th>
-                        <th className="px-5 py-3 text-left font-medium">Vehicle</th>
-                        <th className="px-5 py-3 text-right font-medium">Deliveries</th>
-                        <th className="px-5 py-3 text-right font-medium">Gross Revenue</th>
-                        <th className="px-5 py-3 text-right font-medium">Gross Owed</th>
-                        <th className="px-5 py-3 text-right font-medium">Paid</th>
-                        <th className="px-5 py-3 text-right font-medium">Pending</th>
-                        <th className="px-5 py-3 text-right font-medium">Still Owes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
+                <>
+                  <Table
+                    minWidth="800px"
+                    toolbar={
+                      <TableToolbar
+                        searchValue={driverFeeSearch}
+                        searchPlaceholder="Search driver, email or plate..."
+                        onSearchChange={setDriverFeeSearch}
+                        secondaryActions={[
+                          {
+                            label: 'View',
+                            icon: 'grid',
+                            onClick: () => toast.success(`${filteredDriverFees.length} driver fee row${filteredDriverFees.length === 1 ? '' : 's'} visible.`),
+                          },
+                        ]}
+                      />
+                    }
+                    footer={
+                      <TablePaginationFooter
+                        currentPage={currentDriverFeePage}
+                        lastPage={driverFeeLastPage}
+                        total={filteredDriverFees.length}
+                        perPage={driverFeePageSize}
+                        onPrev={() => setDriverFeePage((page) => Math.max(1, page - 1))}
+                        onNext={() => setDriverFeePage((page) => Math.min(driverFeeLastPage, page + 1))}
+                      />
+                    }
+                  >
+                    <TableHead
+                      columns={[
+                        {
+                          key: 'select',
+                          label: (
+                            <TableCheckbox
+                              checked={allVisibleFeesSelected}
+                              indeterminate={someVisibleFeesSelected}
+                              label="Select visible driver fees"
+                              onChange={toggleVisibleDriverFees}
+                            />
+                          ),
+                          className: 'w-12 px-3',
+                        },
+                        'Driver',
+                        'Vehicle',
+                        { key: 'deliveries', label: 'Deliveries', align: 'right' },
+                        { key: 'gross-revenue', label: 'Gross Revenue', align: 'right' },
+                        { key: 'gross-owed', label: 'Gross Owed', align: 'right' },
+                        { key: 'paid', label: 'Paid', align: 'right' },
+                        { key: 'pending', label: 'Pending', align: 'right' },
+                        { key: 'still-owes', label: 'Still Owes', align: 'right' },
+                      ]}
+                    />
+                    <TableBody>
                       {pagedDriverFees.map((d) => (
-                        <tr key={d.driver_id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-5 py-3.5">
+                        <TableRow key={d.driver_id} selected={selectedDriverFeeIds.includes(d.driver_id)}>
+                          <TableCell className="w-12 px-3">
+                            <TableCheckbox
+                              checked={selectedDriverFeeIds.includes(d.driver_id)}
+                              label={`Select ${d.name}`}
+                              onChange={(checked) => toggleDriverFeeSelection(d.driver_id, checked)}
+                            />
+                          </TableCell>
+                          <TableCell>
                             <p className="font-medium text-gray-800">{d.name}</p>
                             <p className="text-xs text-gray-400">{d.email}</p>
-                          </td>
-                          <td className="px-5 py-3.5"><Badge color="gray">{d.vehicle_plate}</Badge></td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{d.total_deliveries}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{fmt(d.total_gross)}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-gray-700">{fmt(d.total_fee_owed)}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-green-700">{fmt(d.total_fee_paid)}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-yellow-700">{fmt(d.total_fee_pending)}</td>
-                          <td className="px-5 py-3.5 text-right">
+                          </TableCell>
+                          <TableCell><Badge color="gray">{d.vehicle_plate}</Badge></TableCell>
+                          <TableCell align="right" className="tabular-nums">{d.total_deliveries}</TableCell>
+                          <TableCell align="right" className="tabular-nums">{fmt(d.total_gross)}</TableCell>
+                          <TableCell align="right" className="tabular-nums">{fmt(d.total_fee_owed)}</TableCell>
+                          <TableCell align="right" className="tabular-nums text-green-700">{fmt(d.total_fee_paid)}</TableCell>
+                          <TableCell align="right" className="tabular-nums text-yellow-700">{fmt(d.total_fee_pending)}</TableCell>
+                          <TableCell align="right">
                             <span className={['font-bold tabular-nums', d.total_fee_outstanding > 0 ? 'text-red-600' : 'text-gray-400'].join(' ')}>
                               {fmt(d.total_fee_outstanding)}
                             </span>
                             {d.is_payment_blocked && (
                               <p className="mt-0.5 text-[11px] font-semibold text-red-500">At payment limit</p>
                             )}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="border-t-2 border-gray-200 bg-gray-50">
-                        <td colSpan={7} className="px-5 py-3 font-semibold text-gray-700 text-right">Total Outstanding</td>
-                        <td className="px-5 py-3 text-right font-bold text-red-600 text-base tabular-nums">{fmt(data.total_outstanding)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                  <div className="border-t border-gray-100 px-5 py-4">
-                    <Pagination
-                      currentPage={currentDriverFeePage}
-                      lastPage={driverFeeLastPage}
-                      total={driverFees.length}
-                      onPrev={() => setDriverFeePage((page) => Math.max(1, page - 1))}
-                      onNext={() => setDriverFeePage((page) => Math.min(driverFeeLastPage, page + 1))}
-                    />
-                  </div>
-                </div>
+                    </TableBody>
+                    <TableFoot>
+                      <TableRow className="bg-slate-50 hover:bg-slate-50">
+                        <TableCell colSpan={8} align="right" className="font-semibold text-gray-700">Total Outstanding</TableCell>
+                        <TableCell align="right" className="text-base font-bold tabular-nums text-red-600">{fmt(data.total_outstanding)}</TableCell>
+                      </TableRow>
+                    </TableFoot>
+                  </Table>
+                </>
               )}
             </Card>
           </>

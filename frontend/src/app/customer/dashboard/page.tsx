@@ -3,7 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { EmptyState, SectionHeader } from '@/components/ui/Card'
+import { CompactStatGrid, EmptyState, SectionHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { OrderCard } from '@/components/orders/OrderCard'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
@@ -23,19 +23,19 @@ export default function CustomerDashboard(): React.JSX.Element {
       label: 'Pending Orders',
       mobileLabel: 'Pending',
       value: pending,
-      className: 'border-yellow-100 bg-yellow-50/70 text-yellow-700',
+      color: 'yellow' as const,
     },
     {
       label: 'Active Deliveries',
       mobileLabel: 'Active',
       value: active,
-      className: 'border-water-100 bg-water-50/80 text-water-700',
+      color: 'blue' as const,
     },
     {
       label: 'Delivered',
       mobileLabel: 'Delivered',
       value: delivered,
-      className: 'border-green-100 bg-green-50/80 text-green-700',
+      color: 'green' as const,
     },
   ]
 
@@ -57,23 +57,7 @@ export default function CustomerDashboard(): React.JSX.Element {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-4">
-            {stats.map((stat) => (
-              <div
-                key={stat.label}
-                className={[
-                  'rounded-lg border px-2 py-2.5 text-center shadow-card sm:px-4 sm:py-4',
-                  stat.className,
-                ].join(' ')}
-              >
-                <p className="text-lg font-bold leading-none sm:text-2xl">{stat.value}</p>
-                <p className="mt-1 text-[10px] font-medium leading-tight text-gray-600 sm:text-sm">
-                  <span className="sm:hidden">{stat.mobileLabel}</span>
-                  <span className="hidden sm:inline">{stat.label}</span>
-                </p>
-              </div>
-            ))}
-          </div>
+          <CompactStatGrid items={stats} className="grid-cols-3" />
         </div>
 
         {/* Recent orders */}

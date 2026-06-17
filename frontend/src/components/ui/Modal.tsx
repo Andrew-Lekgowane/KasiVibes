@@ -28,7 +28,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'md' }: Modal
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -36,8 +36,8 @@ export function Modal({ open, onClose, title, children, maxWidth = 'md' }: Modal
         aria-hidden="true"
       />
       {/* Panel */}
-      <div className={['relative z-10 w-full bg-white rounded-2xl shadow-xl', widthClasses[maxWidth]].join(' ')}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+      <div className={['relative z-10 flex max-h-[calc(100vh-1.5rem)] w-full flex-col rounded-2xl bg-white shadow-xl sm:max-h-[calc(100vh-2rem)]', widthClasses[maxWidth]].join(' ')}>
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 sm:px-6 sm:py-4">
           {title && <h2 className="text-lg font-semibold text-gray-800">{title}</h2>}
           <button
             onClick={onClose}
@@ -49,7 +49,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'md' }: Modal
             </svg>
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
       </div>
     </div>
   )
