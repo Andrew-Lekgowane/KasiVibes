@@ -45,15 +45,15 @@ const statIconClasses: Record<StatColor, string> = {
 export function StatCard({ label, value, icon, color = 'blue' }: StatCardProps): React.JSX.Element {
   return (
     <Card>
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         {icon && (
-          <div className={['p-3 rounded-lg shrink-0', statIconClasses[color]].join(' ')}>
+          <div className={['p-2 rounded-lg shrink-0 sm:p-2.5', statIconClasses[color]].join(' ')}>
             {icon}
           </div>
         )}
         <div className="min-w-0">
-          <p className="text-sm text-gray-500">{label}</p>
-          <p className="text-xl font-bold text-gray-800 sm:text-2xl break-words">{value}</p>
+          <p className="text-xs text-gray-500 sm:text-sm">{label}</p>
+          <p className="text-lg font-bold text-gray-800 sm:text-xl break-words">{value}</p>
         </div>
       </div>
     </Card>
@@ -85,17 +85,17 @@ const compactStatClasses: Record<StatColor, string> = {
 
 export function CompactStatGrid({ items, className = 'grid-cols-3' }: CompactStatGridProps): React.JSX.Element {
   return (
-    <div className={['grid gap-2 sm:gap-3', className].join(' ')}>
+    <div className={['grid gap-1.5 sm:gap-2', className].join(' ')}>
       {items.map((item) => (
         <div
           key={item.label}
           className={[
-            'rounded-lg border px-2 py-2.5 text-center shadow-card sm:px-4 sm:py-4',
+            'rounded-lg border px-2 py-1.5 text-center shadow-card sm:px-3 sm:py-2',
             compactStatClasses[item.color ?? 'blue'],
           ].join(' ')}
         >
-          <p className="text-lg font-bold leading-none sm:text-2xl">{item.value}</p>
-          <p className="mt-1 text-[10px] font-medium leading-tight text-gray-600 sm:text-sm">
+          <p className="text-base font-bold leading-none sm:text-xl">{item.value}</p>
+          <p className="mt-0.5 text-[9px] font-medium leading-tight text-gray-600 sm:text-xs">
             {item.mobileLabel ? (
               <>
                 <span className="sm:hidden">{item.mobileLabel}</span>

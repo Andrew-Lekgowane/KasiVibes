@@ -31,13 +31,13 @@ export default function LoginPage() {
 
   return (
     <>
-      <div className="mb-7">
-        <p className="mb-3 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+      <div className="mb-5">
+        <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
           Welcome back
         </p>
-        <h2 className="text-3xl font-black leading-tight text-navy-950">Sign in to WaterDrops</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-500">
-          Sign in with your cell number. Admins can use their seeded email address.
+        <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Sign in to WaterDrops</h2>
+        <p className="mt-1.5 text-sm leading-5 text-gray-500">
+          Sign in with your cell number.
         </p>
       </div>
 
@@ -47,9 +47,9 @@ export default function LoginPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-3.5">
         <Input
-          label="Cell number or admin email"
+          label="Cell number"
           type="text"
           autoComplete="username"
           value={form.identifier}
