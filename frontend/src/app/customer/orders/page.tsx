@@ -25,7 +25,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
     setConfirmingDelivery(true)
     try {
       await orderApi.confirmDelivery(deliveryOrderId)
-      toast.success('Delivery confirmed. Thank you!')
+      toast.success('Delivery confirmation recorded. Thank you!')
       setDeliveryOrderId(null)
       refresh()
     } catch (err) {
@@ -69,7 +69,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
                   order={order}
                   linkToDetail
                   actions={
-                    order.status === 'in_progress' ? (
+                    ['in_progress', 'delivered'].includes(order.status) && !order.customer_delivery_confirmed_at ? (
                       <Button size="sm" onClick={() => setDeliveryOrderId(order.id)}>
                         Confirm Delivery
                       </Button>
@@ -95,7 +95,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
       <ConfirmModal
         open={deliveryOrderId !== null}
         title="Confirm delivery?"
-        message="Confirm only after you have received the water. This will complete the order."
+        message="Confirm only after you have received the water. This records your confirmation for admin review."
         confirmLabel="Yes, Confirm Delivery"
         loading={confirmingDelivery}
         onConfirm={() => void confirmDelivery()}

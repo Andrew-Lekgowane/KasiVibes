@@ -23,6 +23,7 @@ import type {
   SupportPriority,
   SupportTicket,
   UpdateOrderStatusPayload,
+  UpdateProfilePayload,
   User,
   SavedLocation,
 } from './types'
@@ -76,6 +77,9 @@ export const authApi = {
   me: (): Promise<User> =>
     api.get<User>('/auth/me').then((r) => r.data),
 
+  updateProfile: (data: UpdateProfilePayload): Promise<User> =>
+    api.patch<User>('/auth/profile', data).then((r) => r.data),
+
   updateLocations: (data: {
     default_latitude?: number | null
     default_longitude?: number | null
@@ -127,6 +131,9 @@ export const driverApi = {
 
   releaseOrder: (orderId: number): Promise<Order> =>
     api.post<Order>(`/driver/orders/${orderId}/release`).then((r) => r.data),
+
+  confirmDelivery: (orderId: number): Promise<Order> =>
+    api.post<Order>(`/driver/orders/${orderId}/confirm-delivery`).then((r) => r.data),
 
   updateStatus: (orderId: number, payload: UpdateOrderStatusPayload): Promise<Order> =>
     api.patch<Order>(`/driver/orders/${orderId}/status`, payload).then((r) => r.data),
@@ -182,6 +189,18 @@ interface OrderListParams {
   page?: number
 }
 
+interface AdminCreateUserPayload {
+  name: string
+  phone: string
+  password: string
+  password_confirmation: string
+  role: 'customer' | 'driver'
+  default_location_name?: string
+  vehicle_plate?: string
+  vehicle_capacity_liters?: number
+  is_approved?: boolean
+}
+
 export const adminApi = {
   stats: (): Promise<AdminStats> =>
     api.get<AdminStats>('/admin/stats').then((r) => r.data),
@@ -189,6 +208,9 @@ export const adminApi = {
   // Users
   users: (params?: UserListParams): Promise<PaginatedResponse<User>> =>
     api.get<PaginatedResponse<User>>('/admin/users', { params }).then((r) => r.data),
+
+  createUser: (payload: AdminCreateUserPayload): Promise<User> =>
+    api.post<User>('/admin/users', payload).then((r) => r.data),
 
   getUser: (userId: number): Promise<User> =>
     api.get<User>(`/admin/users/${userId}`).then((r) => r.data),

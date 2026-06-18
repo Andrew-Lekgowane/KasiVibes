@@ -22,7 +22,7 @@ import {
   TableToolbar,
 } from '@/components/ui/Table'
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
-import { adminApi, getErrorMessage } from '@/lib/api'
+import { adminApi, getErrorFields, getErrorMessage } from '@/lib/api'
 import type { Order, PaginatedResponse, User, UserRole } from '@/lib/types'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
@@ -42,8 +42,29 @@ const roleBadgeColor: Record<UserRole, 'blue' | 'orange' | 'gray'> = {
   customer: 'gray',
 }
 
+function displayEmail(user: Pick<User, 'email' | 'role'>): string {
+  if (user.role !== 'admin' && user.email.endsWith('@phone.waterdrops.local')) {
+    return '—'
+  }
+
+  return user.email
+}
+
 type DeletePending = { userId: number; name: string } | null
 type BulkDeletePending = Array<{ userId: number; name: string }> | null
+type CreateRole = 'customer' | 'driver'
+
+interface CreateUserForm {
+  role: CreateRole
+  name: string
+  phone: string
+  password: string
+  password_confirmation: string
+  default_location_name: string
+  vehicle_plate: string
+  vehicle_capacity_liters: string
+  is_approved: boolean
+}
 
 // ─── View User Modal ──────────────────────────────────────────────────────────
 
@@ -82,7 +103,7 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
             </div>
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Email</p>
-              <p className="text-gray-700 break-all">{user.email}</p>
+              <p className="text-gray-700 break-all">{displayEmail(user)}</p>
             </div>
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Phone</p>
@@ -162,6 +183,157 @@ function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => v
           )}
         </div>
       )}
+    </Modal>
+  )
+}
+
+// ─── Create User Modal ────────────────────────────────────────────────────────
+
+function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (u: User) => void }) {
+  const [form, setForm] = useState<CreateUserForm>({
+    role: 'customer',
+    name: '',
+    phone: '',
+    password: '',
+    password_confirmation: '',
+    default_location_name: '',
+    vehicle_plate: '',
+    vehicle_capacity_liters: '',
+    is_approved: true,
+  })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+
+  function set(field: keyof CreateUserForm, value: string | boolean) {
+    setForm((prev) => ({ ...prev, [field]: value }))
+    setErrors((prev) => ({ ...prev, [field]: '' }))
+  }
+
+  function validate(): boolean {
+    const nextErrors: Record<string, string> = {}
+
+    if (!form.name.trim()) nextErrors.name = 'Name is required.'
+    if (!form.phone.trim()) nextErrors.phone = 'Cell number is required.'
+    if (!form.password) nextErrors.password = 'Password is required.'
+    if (form.password && form.password.length < 8) nextErrors.password = 'Password must be at least 8 characters.'
+    if (form.password !== form.password_confirmation) {
+      nextErrors.password_confirmation = 'Passwords do not match.'
+    }
+
+    if (form.role === 'customer' && !form.default_location_name.trim()) {
+      nextErrors.default_location_name = 'Place or area name is required.'
+    }
+
+    if (form.role === 'driver') {
+      if (!form.vehicle_plate.trim()) nextErrors.vehicle_plate = 'Vehicle plate is required.'
+      if (!form.vehicle_capacity_liters) nextErrors.vehicle_capacity_liters = 'Vehicle capacity is required.'
+    }
+
+    setErrors(nextErrors)
+    return Object.keys(nextErrors).length === 0
+  }
+
+  async function save() {
+    if (!validate()) return
+
+    setSaving(true)
+    try {
+      const created = await adminApi.createUser({
+        role: form.role,
+        name: form.name.trim(),
+        phone: form.phone,
+        password: form.password,
+        password_confirmation: form.password_confirmation,
+        default_location_name: form.role === 'customer' ? form.default_location_name.trim() : undefined,
+        vehicle_plate: form.role === 'driver' ? form.vehicle_plate.trim() : undefined,
+        vehicle_capacity_liters: form.role === 'driver' ? Number(form.vehicle_capacity_liters) : undefined,
+        is_approved: form.role === 'driver' ? form.is_approved : undefined,
+      })
+
+      toast.success(form.role === 'driver' ? 'Driver created.' : 'Customer created.')
+      onCreated(created)
+    } catch (err) {
+      setErrors(getErrorFields(err))
+      toast.error(getErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Create User" maxWidth="lg">
+      <div className="space-y-4">
+        <p className="text-sm text-gray-500">
+          Admin accounts are created by the seeded admin only. Use this form to create customers or drivers.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-water-50 p-1 ring-1 ring-water-100">
+          {(['customer', 'driver'] as CreateRole[]).map((role) => (
+            <button
+              key={role}
+              type="button"
+              onClick={() => set('role', role)}
+              className={[
+                'rounded-md py-2 text-sm font-medium capitalize transition-colors',
+                form.role === role
+                  ? 'bg-white text-water-700 shadow-sm'
+                  : 'text-gray-500 hover:text-navy-900',
+              ].join(' ')}
+            >
+              {role === 'customer' ? 'Customer' : 'Driver'}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="Full Name" value={form.name} error={errors.name} onChange={(e) => set('name', e.target.value)} required />
+          <Input label="Cell Number" type="tel" value={form.phone} error={errors.phone} onChange={(e) => set('phone', e.target.value)} placeholder="071 234 5678" required />
+          <Input label="Password" type="password" value={form.password} error={errors.password} onChange={(e) => set('password', e.target.value)} required />
+          <Input label="Confirm Password" type="password" value={form.password_confirmation} error={errors.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required />
+        </div>
+
+        {form.role === 'customer' && (
+          <Input
+            label="Place / Area Name"
+            value={form.default_location_name}
+            error={errors.default_location_name}
+            onChange={(e) => set('default_location_name', e.target.value)}
+            placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+            required
+          />
+        )}
+
+        {form.role === 'driver' && (
+          <div className="space-y-4 rounded-lg border border-gray-100 p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-water-700">Driver Details</p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input label="Vehicle Plate" value={form.vehicle_plate} error={errors.vehicle_plate} onChange={(e) => set('vehicle_plate', e.target.value)} placeholder="e.g. ABC 123 GP" required />
+              <Input label="Tank Capacity (Litres)" type="number" value={form.vehicle_capacity_liters} error={errors.vehicle_capacity_liters} onChange={(e) => set('vehicle_capacity_liters', e.target.value)} placeholder="e.g. 5000" min="100" required />
+            </div>
+            <label className="flex items-start gap-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
+              <input
+                type="checkbox"
+                checked={form.is_approved}
+                onChange={(e) => set('is_approved', e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-water-700 focus:ring-water-500"
+              />
+              <span>
+                <span className="block font-semibold text-gray-800">Approve this driver immediately</span>
+                <span className="text-xs text-gray-500">If unchecked, the driver can log in but cannot accept orders until approved.</span>
+              </span>
+            </label>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+          <Button className="flex-1" loading={saving} onClick={() => void save()}>
+            {form.role === 'driver' ? 'Create Driver' : 'Create Customer'}
+          </Button>
+          <Button className="flex-1" variant="secondary" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </div>
     </Modal>
   )
 }
@@ -260,7 +432,7 @@ function UserRow({
 
   const meta = [
     { label: 'Role',   value: <Badge color={roleBadgeColor[user.role]}>{user.role}</Badge> },
-    { label: 'Email',  value: user.email },
+    { label: 'Email',  value: displayEmail(user) },
     { label: 'Phone',  value: user.phone || '—' },
     ...(user.driver_profile ? [
       { label: 'Vehicle', value: <span className="font-mono">{user.driver_profile.vehicle_plate}</span> },
@@ -274,7 +446,7 @@ function UserRow({
   return (
     <ActionsMenu
       title={user.name}
-      subtitle={user.email}
+      subtitle={user.role === 'admin' ? user.email : (user.phone || 'Cell number login')}
       meta={meta}
       actions={actions}
     />
@@ -291,6 +463,7 @@ export default function AdminUsersPage(): React.JSX.Element {
   const [page,    setPage]    = useState<number>(1)
 
   const [viewUserId,    setViewUserId]    = useState<number | null>(null)
+  const [showCreateUser, setShowCreateUser] = useState(false)
   const [editUser,      setEditUser]      = useState<User | null>(null)
   const [deletePending, setDeletePending] = useState<DeletePending>(null)
   const [bulkDeletePending, setBulkDeletePending] = useState<BulkDeletePending>(null)
@@ -382,6 +555,12 @@ export default function AdminUsersPage(): React.JSX.Element {
     setData((prev) => prev ? { ...prev, data: prev.data.map((u) => u.id === updated.id ? updated : u) } : prev)
   }
 
+  function handleUserCreated() {
+    setShowCreateUser(false)
+    setPage(1)
+    void fetchUsers()
+  }
+
   const users = data?.data ?? []
   const visibleUserIds = users.map((user) => user.id)
   const selectedUserCount = selectedUserIds.length
@@ -438,7 +617,7 @@ export default function AdminUsersPage(): React.JSX.Element {
             toolbar={
               <TableToolbar
                 searchValue={search}
-                searchPlaceholder="Search by name or email..."
+                searchPlaceholder="Search by name, phone or email..."
                 onSearchChange={(value) => { setSearch(value); setPage(1) }}
                 filters={
                   <Select
@@ -449,6 +628,12 @@ export default function AdminUsersPage(): React.JSX.Element {
                   />
                 }
                 primaryActions={[
+                  {
+                    label: 'Create User',
+                    variant: 'primary',
+                    icon: 'plus',
+                    onClick: () => setShowCreateUser(true),
+                  },
                   {
                     label: 'Delete Selected',
                     variant: 'danger',
@@ -514,7 +699,7 @@ export default function AdminUsersPage(): React.JSX.Element {
                     />
                   </TableCell>
                   <TableCell className="font-medium text-gray-800">{user.name}</TableCell>
-                  <TableCell className="max-w-[180px] truncate text-gray-500">{user.email}</TableCell>
+                  <TableCell className="max-w-[180px] truncate text-gray-500">{displayEmail(user)}</TableCell>
                   <TableCell className="text-gray-500">{user.phone || '—'}</TableCell>
                   <TableCell><Badge color={roleBadgeColor[user.role]}>{user.role}</Badge></TableCell>
                   <TableCell>
@@ -538,6 +723,7 @@ export default function AdminUsersPage(): React.JSX.Element {
         )}
       </div>
 
+      {showCreateUser && <CreateUserModal onClose={() => setShowCreateUser(false)} onCreated={handleUserCreated} />}
       {viewUserId !== null && <UserDetailModal userId={viewUserId} onClose={() => setViewUserId(null)} />}
       {editUser && <EditUserModal user={editUser} onClose={() => setEditUser(null)} onSaved={handleUserSaved} />}
 

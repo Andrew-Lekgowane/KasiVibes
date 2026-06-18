@@ -140,7 +140,7 @@ export default function OrderDetailPage(): React.JSX.Element {
                 Cancel Order
               </Button>
             )}
-            {order.status === 'in_progress' && (
+            {['in_progress', 'delivered'].includes(order.status) && !order.customer_delivery_confirmed_at && (
               <Button
                 size="sm"
                 onClick={() => setDeliveryConfirm(true)}
@@ -304,7 +304,7 @@ export default function OrderDetailPage(): React.JSX.Element {
         <ConfirmModal
           open={deliveryConfirm}
           title="Confirm delivery?"
-          message="Confirm only after you have received the water. This will complete the order."
+          message="Confirm only after you have received the water. This records your confirmation for admin review."
           confirmLabel="Yes, Confirm Delivery"
           loading={confirmingDelivery}
           onConfirm={async () => {
@@ -312,7 +312,7 @@ export default function OrderDetailPage(): React.JSX.Element {
             setConfirmingDelivery(true)
             try {
               await orderApi.confirmDelivery(order.id)
-              toast.success('Delivery confirmed. Thank you!')
+              toast.success('Delivery confirmation recorded. Thank you!')
               await fetchOrder()
             } catch (err) {
               toast.error(getErrorMessage(err))

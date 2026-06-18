@@ -20,10 +20,11 @@ type PendingAction =
   | { type: 'accept';    orderId: number }
   | { type: 'release';   orderId: number }
   | { type: 'start';     orderId: number }
+  | { type: 'complete';  orderId: number }
   | null
 
 const ACTION_CONFIG: Record<
-  'accept' | 'release' | 'start',
+  'accept' | 'release' | 'start' | 'complete',
   { title: string; message: string; confirmLabel: string; variant: 'primary' | 'danger' }
 > = {
   accept: {
@@ -42,6 +43,12 @@ const ACTION_CONFIG: Record<
     title:        'Start delivery?',
     message:      'This will mark the order as in progress and notify the customer that you are on your way.',
     confirmLabel: 'Yes, Start Delivery',
+    variant:      'primary',
+  },
+  complete: {
+    title:        'Confirm delivered?',
+    message:      'Confirm only after you have delivered the water. This closes the active job so you can take another order.',
+    confirmLabel: 'Yes, Delivered',
     variant:      'primary',
   },
 }
@@ -102,10 +109,16 @@ export default function DriverDashboard(): React.JSX.Element {
         toast.success('Order released back to available pool.')
         refreshAvailable()
         refreshMine()
-      } else {
+      } else if (pending.type === 'start') {
         await driverApi.updateStatus(pending.orderId, { status: 'in_progress' })
         toast.success('Delivery started!')
         refreshMine()
+      } else {
+        await driverApi.confirmDelivery(pending.orderId)
+        toast.success('Delivery confirmed. You can accept another order.')
+        refreshAvailable()
+        refreshMine()
+        loadPaymentStats()
       }
       setPending(null)
     } catch (err) {
@@ -209,8 +222,18 @@ export default function DriverDashboard(): React.JSX.Element {
                         </>
                       )}
                       {order.status === 'in_progress' && (
-                        <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2 text-sm font-medium text-water-700">
-                          Awaiting customer confirmation
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          {order.customer_delivery_confirmed_at && (
+                            <span className="rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
+                              Customer confirmed
+                            </span>
+                          )}
+                          <Button
+                            size="sm"
+                            onClick={() => request({ type: 'complete', orderId: order.id })}
+                          >
+                            Confirm Delivered
+                          </Button>
                         </div>
                       )}
                     </>

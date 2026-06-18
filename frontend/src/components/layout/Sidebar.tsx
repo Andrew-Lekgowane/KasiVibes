@@ -12,6 +12,16 @@ interface NavItem {
   icon: React.ReactNode
 }
 
+const profileNavItem: NavItem = {
+  href: '/profile',
+  label: 'Profile',
+  icon: (
+    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.121 17.804A9 9 0 1118.88 17.8M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  ),
+}
+
 const customerNav: NavItem[] = [
   {
     href: '/customer/dashboard',
@@ -180,9 +190,9 @@ const adminNav: NavItem[] = [
 ]
 
 function navByRole(role: string): NavItem[] {
-  if (role === 'admin')  return adminNav
-  if (role === 'driver') return driverNav
-  return customerNav
+  if (role === 'admin')  return [...adminNav, profileNavItem]
+  if (role === 'driver') return [...driverNav, profileNavItem]
+  return [...customerNav, profileNavItem]
 }
 
 interface SidebarProps {

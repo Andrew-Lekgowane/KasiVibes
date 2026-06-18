@@ -13,7 +13,7 @@ import { driverApi, getErrorMessage } from '@/lib/api'
 import type { OrderStatus } from '@/lib/types'
 import toast from 'react-hot-toast'
 
-type PendingAction = { orderId: number; action: 'in_progress' | 'release' } | null
+type PendingAction = { orderId: number; action: 'in_progress' | 'release' | 'complete' } | null
 
 export default function DriverMyOrdersPage(): React.JSX.Element {
   const { user } = useAuth()
@@ -34,6 +34,9 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
       if (pending.action === 'release') {
         await driverApi.releaseOrder(pending.orderId)
         toast.success('Order released back to available pool.')
+      } else if (pending.action === 'complete') {
+        await driverApi.confirmDelivery(pending.orderId)
+        toast.success('Delivery confirmed. You can accept another order.')
       } else {
         await driverApi.updateStatus(pending.orderId, { status: pending.action })
         toast.success('Delivery started!')
@@ -70,8 +73,13 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
     }
     if (status === 'in_progress') {
       return (
-        <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2 text-sm font-medium text-water-700">
-          Awaiting customer confirmation
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button
+            size="sm"
+            onClick={() => setPending({ orderId, action: 'complete' })}
+          >
+            Confirm Delivered
+          </Button>
         </div>
       )
     }
@@ -145,16 +153,22 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
         title={
           pending?.action === 'release'
             ? 'Release this order?'
+            : pending?.action === 'complete'
+            ? 'Confirm delivered?'
             : 'Start delivery?'
         }
         message={
           pending?.action === 'release'
             ? 'The order will go back to the available pool and other drivers will be able to accept it.'
+            : pending?.action === 'complete'
+            ? 'Confirm only after you have delivered the water. This closes the active job so you can take another order.'
             : 'This will notify the customer that you are on your way.'
         }
         confirmLabel={
           pending?.action === 'release'
             ? 'Yes, Release'
+            : pending?.action === 'complete'
+            ? 'Yes, Delivered'
             : 'Yes, Start'
         }
         variant={pending?.action === 'release' ? 'danger' : 'primary'}

@@ -15,7 +15,6 @@ type Role = 'customer' | 'driver'
 
 interface FormState {
   name: string
-  email: string
   phone: string
   password: string
   password_confirmation: string
@@ -32,7 +31,6 @@ export default function RegisterPage() {
 
   const [form, setForm] = useState<FormState>({
     name:                    '',
-    email:                   '',
     phone:                   '',
     password:                '',
     password_confirmation:   '',
@@ -49,8 +47,7 @@ export default function RegisterPage() {
   function validate(): boolean {
     const e: Record<string, string> = {}
     if (!form.name)     e.name     = 'Name is required.'
-    if (!form.email)    e.email    = 'Email is required.'
-    if (!form.phone)    e.phone    = 'Phone number is required.'
+    if (!form.phone)    e.phone    = 'Cell number is required.'
     if (!form.password) e.password = 'Password is required.'
     if (form.password.length < 8) e.password = 'Password must be at least 8 characters.'
     if (form.password !== form.password_confirmation) {
@@ -75,7 +72,6 @@ export default function RegisterPage() {
     try {
       const data = await authApi.register({
         name:                    form.name,
-        email:                   form.email,
         phone:                   form.phone,
         password:                form.password,
         password_confirmation:   form.password_confirmation,
@@ -109,7 +105,7 @@ export default function RegisterPage() {
         </p>
         <h2 className="text-3xl font-black leading-tight text-navy-950">Create your account</h2>
         <p className="mt-2 text-sm leading-6 text-gray-500">
-          Join WaterDrops as a customer or approved delivery driver.
+          Join WaterDrops with your cell number as a customer or delivery driver.
         </p>
       </div>
 
@@ -134,8 +130,7 @@ export default function RegisterPage() {
         </div>
 
         <Input label="Full Name"     value={form.name}  error={errors.name}  onChange={(e) => set('name', e.target.value)}  required />
-        <Input label="Email"  type="email"  value={form.email} error={errors.email} onChange={(e) => set('email', e.target.value)} required />
-        <Input label="Phone"  type="tel"    value={form.phone} error={errors.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+27 71 234 5678" required />
+        <Input label="Cell Number"  type="tel"    value={form.phone} error={errors.phone} onChange={(e) => set('phone', e.target.value)} placeholder="071 234 5678" required />
         <Input label="Password" type="password" value={form.password} error={errors.password} onChange={(e) => set('password', e.target.value)} required />
         <Input label="Confirm Password" type="password" value={form.password_confirmation} error={errors.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} required />
 

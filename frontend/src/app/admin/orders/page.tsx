@@ -38,6 +38,22 @@ const STATUS_OPTIONS: SelectOption[] = [
 ]
 const OVERRIDE_OPTIONS: SelectOption[] = STATUS_OPTIONS.filter((o) => o.value !== '')
 
+function DeliveryConfirmation({ value }: { value?: string | null }): React.JSX.Element {
+  if (!value) {
+    return (
+      <span className="inline-flex rounded-full bg-yellow-50 px-2 py-1 text-xs font-semibold text-yellow-700">
+        Pending
+      </span>
+    )
+  }
+
+  return (
+    <span className="inline-flex rounded-full bg-green-50 px-2 py-1 text-xs font-semibold text-green-700">
+      {format(new Date(value), 'dd MMM yy HH:mm')}
+    </span>
+  )
+}
+
 // ─── Order Detail Modal ───────────────────────────────────────────────────────
 
 function OrderDetailModal({ orderId, onClose }: { orderId: number; onClose: () => void }) {
@@ -73,6 +89,14 @@ function OrderDetailModal({ orderId, onClose }: { orderId: number; onClose: () =
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Status</p>
               <OrderStatusBadge status={order.status} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Customer Confirmation</p>
+              <DeliveryConfirmation value={order.customer_delivery_confirmed_at} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Driver Confirmation</p>
+              <DeliveryConfirmation value={order.driver_delivery_confirmed_at} />
             </div>
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Quantity</p>
@@ -390,7 +414,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
           <EmptyState emoji="📋" title="No orders found" description="Try changing the status filter or search." />
         ) : (
           <Table
-            minWidth="780px"
+            minWidth="980px"
             toolbar={
               <TableToolbar
                 searchValue={search}
@@ -457,6 +481,8 @@ export default function AdminOrdersPage(): React.JSX.Element {
                 'Qty (L)',
                 'Type',
                 'Status',
+                'Customer Confirm',
+                'Driver Confirm',
                 'Date',
                 'Actions',
               ]}
@@ -477,6 +503,8 @@ export default function AdminOrdersPage(): React.JSX.Element {
                   <TableCell>{order.quantity_liters.toLocaleString()}</TableCell>
                   <TableCell className="capitalize text-gray-500">{order.delivery_type}</TableCell>
                   <TableCell><OrderStatusBadge status={order.status} /></TableCell>
+                  <TableCell><DeliveryConfirmation value={order.customer_delivery_confirmed_at} /></TableCell>
+                  <TableCell><DeliveryConfirmation value={order.driver_delivery_confirmed_at} /></TableCell>
                   <TableCell className="text-xs text-gray-400">{format(new Date(order.created_at), 'dd MMM yy')}</TableCell>
                   <TableCell>
                     <OrderRowActions

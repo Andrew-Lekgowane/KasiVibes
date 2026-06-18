@@ -141,6 +141,8 @@ export interface Order {
   payment_reference?: string | null
   payment_provider_reference?: string | null
   paid_at?: string | null
+  customer_delivery_confirmed_at?: string | null
+  driver_delivery_confirmed_at?: string | null
   items: OrderItem[] | null
   navigation_url?: string | null
   readonly created_at: string
@@ -162,7 +164,7 @@ export interface PublicPricing {
 
 export interface RegisterPayload {
   name: string
-  email: string
+  email?: string
   password: string
   password_confirmation: string
   phone: string
@@ -173,8 +175,17 @@ export interface RegisterPayload {
 }
 
 export interface LoginPayload {
-  email: string
+  identifier: string
   password: string
+}
+
+export interface UpdateProfilePayload {
+  name: string
+  email?: string
+  phone?: string | null
+  default_location_name?: string | null
+  vehicle_plate?: string
+  vehicle_capacity_liters?: number
 }
 
 export interface CreateOrderPayload {

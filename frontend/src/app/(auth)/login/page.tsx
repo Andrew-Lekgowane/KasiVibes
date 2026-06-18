@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button'
 export default function LoginPage() {
   const { login } = useAuth()
   const [loading, setLoading] = useState(false)
-  const [form, setForm]       = useState({ email: '', password: '' })
+  const [form, setForm]       = useState({ identifier: '', password: '' })
   const [error, setError]     = useState('')
 
   async function handleSubmit(e: React.FormEvent) {
@@ -19,7 +19,7 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      await login(form.email, form.password)
+      await login(form.identifier, form.password)
     } catch (err) {
       const msg = getErrorMessage(err)
       setError(msg)
@@ -37,7 +37,7 @@ export default function LoginPage() {
         </p>
         <h2 className="text-3xl font-black leading-tight text-navy-950">Sign in to WaterDrops</h2>
         <p className="mt-2 text-sm leading-6 text-gray-500">
-          Manage water orders, delivery progress, support, and payments from your dashboard.
+          Sign in with your cell number. Admins can use their seeded email address.
         </p>
       </div>
 
@@ -49,11 +49,12 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Email address"
-          type="email"
-          autoComplete="email"
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          label="Cell number or admin email"
+          type="text"
+          autoComplete="username"
+          value={form.identifier}
+          onChange={(e) => setForm({ ...form, identifier: e.target.value })}
+          placeholder="071 234 5678"
           required
         />
         <Input
