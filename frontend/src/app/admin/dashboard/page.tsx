@@ -104,33 +104,24 @@ export default function AdminDashboard(): React.JSX.Element {
   return (
     <DashboardLayout title="Admin Dashboard">
       <div className="space-y-7">
-        <div className="sticky-page-summary space-y-3">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-800">System Overview</h2>
-            <p className="mt-0.5 text-sm text-gray-500">Platform-wide statistics at a glance.</p>
+        <div className="sticky-page-summary space-y-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-800 sm:text-xl">System Overview</h2>
+              <p className="mt-0.5 text-xs text-gray-500 sm:text-sm">Platform-wide statistics at a glance.</p>
+            </div>
+            {stats && stats.pending_drivers > 0 && (
+              <Link
+                href="/admin/drivers"
+                className="inline-flex h-8 items-center justify-center rounded-lg border border-yellow-200 bg-yellow-50 px-3 text-xs font-semibold text-yellow-800 hover:bg-yellow-100 sm:h-9"
+              >
+                {stats.pending_drivers} approval{stats.pending_drivers !== 1 ? 's' : ''}
+              </Link>
+            )}
           </div>
 
           {stats && (
             <>
-            {/* Pending drivers alert */}
-            {stats.pending_drivers > 0 && (
-              <div className="flex flex-col gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-yellow-500">
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                    </svg>
-                  </span>
-                  <p className="text-sm font-medium text-yellow-800">
-                    {stats.pending_drivers} driver application{stats.pending_drivers !== 1 ? 's' : ''} waiting for review
-                  </p>
-                </div>
-                <Link href="/admin/drivers">
-                  <Button size="sm" variant="secondary">Review Now</Button>
-                </Link>
-              </div>
-            )}
-
             <CompactStatGrid
               className="grid-cols-3 sm:grid-cols-4 lg:grid-cols-8"
               items={[
@@ -184,13 +175,6 @@ export default function AdminDashboard(): React.JSX.Element {
                           count: selectedRecentOrderCount,
                           disabled: selectedRecentOrderCount === 0 || bulkDeletingRecent,
                           onClick: () => void cancelSelectedRecentOrders(),
-                        },
-                      ]}
-                      secondaryActions={[
-                        {
-                          label: 'View',
-                          icon: 'grid',
-                          onClick: () => { window.location.href = '/admin/orders' },
                         },
                       ]}
                     />

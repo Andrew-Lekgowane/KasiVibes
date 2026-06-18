@@ -12,7 +12,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableCheckbox,
   TableFoot,
   TableHead,
   TablePaginationFooter,
@@ -100,7 +99,6 @@ export default function AdminFeesPage(): React.JSX.Element {
   const [customerPayfastMessage, setCustomerPayfastMessage] = useState('')
   const [driverFeePage, setDriverFeePage] = useState(1)
   const [driverFeeSearch, setDriverFeeSearch] = useState('')
-  const [selectedDriverFeeIds, setSelectedDriverFeeIds] = useState<number[]>([])
 
   // Commission edit modal
   const [editCommission, setEditCommission] = useState(false)
@@ -122,7 +120,6 @@ export default function AdminFeesPage(): React.JSX.Element {
   useEffect(load, [])
   useEffect(() => {
     setDriverFeePage(1)
-    setSelectedDriverFeeIds([])
   }, [driverFeeSearch])
 
   async function saveCommission(percent: number) {
@@ -177,7 +174,6 @@ export default function AdminFeesPage(): React.JSX.Element {
       const needle = driverFeeSearch.trim().toLowerCase()
       return [
         driver.name,
-        driver.email,
         driver.phone,
         driver.vehicle_plate,
       ].some((value) => value.toLowerCase().includes(needle))
@@ -189,25 +185,6 @@ export default function AdminFeesPage(): React.JSX.Element {
     (currentDriverFeePage - 1) * driverFeePageSize,
     currentDriverFeePage * driverFeePageSize,
   )
-  const visibleDriverFeeIds = pagedDriverFees.map((driver) => driver.driver_id)
-  const allVisibleFeesSelected = visibleDriverFeeIds.length > 0 && visibleDriverFeeIds.every((id) => selectedDriverFeeIds.includes(id))
-  const someVisibleFeesSelected = !allVisibleFeesSelected && visibleDriverFeeIds.some((id) => selectedDriverFeeIds.includes(id))
-
-  function toggleVisibleDriverFees(checked: boolean) {
-    setSelectedDriverFeeIds((current) => {
-      const withoutVisible = current.filter((id) => !visibleDriverFeeIds.includes(id))
-      return checked ? [...withoutVisible, ...visibleDriverFeeIds] : withoutVisible
-    })
-  }
-
-  function toggleDriverFeeSelection(driverId: number, checked: boolean) {
-    setSelectedDriverFeeIds((current) => (
-      checked
-        ? Array.from(new Set([...current, driverId]))
-        : current.filter((id) => id !== driverId)
-    ))
-  }
-
   return (
     <DashboardLayout title="Platform Fees">
       <div className="space-y-6">
@@ -353,7 +330,7 @@ export default function AdminFeesPage(): React.JSX.Element {
             )}
 
             {/* ── Stats ── */}
-            <div className="sticky-page-summary grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard
                 label="Total Outstanding"
                 value={fmt(data.total_outstanding)}
@@ -394,19 +371,13 @@ export default function AdminFeesPage(): React.JSX.Element {
               ) : (
                 <>
                   <Table
-                    minWidth="800px"
+                    minWidth="100%"
+                    className="text-xs"
                     toolbar={
                       <TableToolbar
                         searchValue={driverFeeSearch}
-                        searchPlaceholder="Search driver, email or plate..."
+                        searchPlaceholder="Search driver, phone or plate..."
                         onSearchChange={setDriverFeeSearch}
-                        secondaryActions={[
-                          {
-                            label: 'View',
-                            icon: 'grid',
-                            onClick: () => toast.success(`${filteredDriverFees.length} driver fee row${filteredDriverFees.length === 1 ? '' : 's'} visible.`),
-                          },
-                        ]}
                       />
                     }
                     footer={
@@ -422,18 +393,6 @@ export default function AdminFeesPage(): React.JSX.Element {
                   >
                     <TableHead
                       columns={[
-                        {
-                          key: 'select',
-                          label: (
-                            <TableCheckbox
-                              checked={allVisibleFeesSelected}
-                              indeterminate={someVisibleFeesSelected}
-                              label="Select visible driver fees"
-                              onChange={toggleVisibleDriverFees}
-                            />
-                          ),
-                          className: 'w-12 px-3',
-                        },
                         'Driver',
                         'Vehicle',
                         { key: 'deliveries', label: 'Deliveries', align: 'right' },
@@ -446,17 +405,10 @@ export default function AdminFeesPage(): React.JSX.Element {
                     />
                     <TableBody>
                       {pagedDriverFees.map((d) => (
-                        <TableRow key={d.driver_id} selected={selectedDriverFeeIds.includes(d.driver_id)}>
-                          <TableCell className="w-12 px-3">
-                            <TableCheckbox
-                              checked={selectedDriverFeeIds.includes(d.driver_id)}
-                              label={`Select ${d.name}`}
-                              onChange={(checked) => toggleDriverFeeSelection(d.driver_id, checked)}
-                            />
-                          </TableCell>
+                        <TableRow key={d.driver_id}>
                           <TableCell>
                             <p className="font-medium text-gray-800">{d.name}</p>
-                            <p className="text-xs text-gray-400">{d.email}</p>
+                            <p className="text-xs text-gray-400">{d.phone}</p>
                           </TableCell>
                           <TableCell><Badge color="gray">{d.vehicle_plate}</Badge></TableCell>
                           <TableCell align="right" className="tabular-nums">{d.total_deliveries}</TableCell>
@@ -477,7 +429,7 @@ export default function AdminFeesPage(): React.JSX.Element {
                     </TableBody>
                     <TableFoot>
                       <TableRow className="bg-slate-50 hover:bg-slate-50">
-                        <TableCell colSpan={8} align="right" className="font-semibold text-gray-700">Total Outstanding</TableCell>
+                        <TableCell colSpan={7} align="right" className="font-semibold text-gray-700">Total Outstanding</TableCell>
                         <TableCell align="right" className="text-base font-bold tabular-nums text-red-600">{fmt(data.total_outstanding)}</TableCell>
                       </TableRow>
                     </TableFoot>

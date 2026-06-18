@@ -21,9 +21,8 @@ import {
   TableRow,
   TableToolbar,
 } from '@/components/ui/Table'
-import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
 import { adminApi, getErrorFields, getErrorMessage } from '@/lib/api'
-import type { Order, PaginatedResponse, User, UserRole } from '@/lib/types'
+import type { PaginatedResponse, User, UserRole } from '@/lib/types'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 
@@ -42,14 +41,6 @@ const roleBadgeColor: Record<UserRole, 'blue' | 'orange' | 'gray'> = {
   customer: 'gray',
 }
 
-function displayEmail(user: Pick<User, 'email' | 'role'>): string {
-  if (user.role !== 'admin' && user.email.endsWith('@phone.waterdrops.local')) {
-    return '—'
-  }
-
-  return user.email
-}
-
 type DeletePending = { userId: number; name: string } | null
 type BulkDeletePending = Array<{ userId: number; name: string }> | null
 type CreateRole = 'customer' | 'driver'
@@ -64,127 +55,6 @@ interface CreateUserForm {
   vehicle_plate: string
   vehicle_capacity_liters: string
   is_approved: boolean
-}
-
-// ─── View User Modal ──────────────────────────────────────────────────────────
-
-function UserDetailModal({ userId, onClose }: { userId: number; onClose: () => void }) {
-  const [user,    setUser]    = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [ordersPage, setOrdersPage] = useState(1)
-
-  useEffect(() => {
-    setOrdersPage(1)
-    adminApi.getUser(userId)
-      .then(setUser)
-      .catch((err) => toast.error(getErrorMessage(err)))
-      .finally(() => setLoading(false))
-  }, [userId])
-
-  const orders: Order[] = user?.orders_as_customer ?? user?.orders_as_driver ?? []
-  const ordersPageSize = 6
-  const ordersLastPage = Math.max(1, Math.ceil(orders.length / ordersPageSize))
-  const currentOrdersPage = Math.min(ordersPage, ordersLastPage)
-  const pagedOrders = orders.slice(
-    (currentOrdersPage - 1) * ordersPageSize,
-    currentOrdersPage * ordersPageSize,
-  )
-
-  return (
-    <Modal open onClose={onClose} title="User Details" maxWidth="lg">
-      {loading || !user ? (
-        <div className="py-8 text-center text-gray-400 text-sm">Loading…</div>
-      ) : (
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Name</p>
-              <p className="font-medium text-gray-800">{user.name}</p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Email</p>
-              <p className="text-gray-700 break-all">{displayEmail(user)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Phone</p>
-              <p className="text-gray-700">{user.phone || '—'}</p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Role</p>
-              <Badge color={roleBadgeColor[user.role]}>{user.role}</Badge>
-            </div>
-            {user.created_at && (
-              <div>
-                <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Joined</p>
-                <p className="text-gray-500 text-xs">{format(new Date(user.created_at), 'dd MMM yyyy')}</p>
-              </div>
-            )}
-            {user.driver_profile && (
-              <>
-                <div>
-                  <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Vehicle Plate</p>
-                  <p className="font-mono text-gray-700">{user.driver_profile.vehicle_plate}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Capacity</p>
-                  <p className="text-gray-700">{user.driver_profile.vehicle_capacity_liters.toLocaleString()} L</p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Driver Status</p>
-                  <Badge color={user.driver_profile.is_approved ? 'green' : 'yellow'}>
-                    {user.driver_profile.is_approved ? 'Approved' : 'Pending'}
-                  </Badge>
-                </div>
-              </>
-            )}
-          </div>
-
-          {orders.length > 0 && (
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
-                {user.role === 'driver' ? `Deliveries (${orders.length})` : `Orders (${orders.length})`}
-              </p>
-              <Table
-                minWidth="560px"
-                className="text-xs"
-                footer={
-                  <TablePaginationFooter
-                    currentPage={currentOrdersPage}
-                    lastPage={ordersLastPage}
-                    total={orders.length}
-                    perPage={ordersPageSize}
-                    itemLabel={user.role === 'driver' ? 'deliveries' : 'orders'}
-                    onPrev={() => setOrdersPage((page) => Math.max(1, page - 1))}
-                    onNext={() => setOrdersPage((page) => Math.min(ordersLastPage, page + 1))}
-                  />
-                }
-              >
-                <TableHead columns={['ID', user.role === 'driver' ? 'Customer' : 'Driver', 'Qty', 'Status', 'Date']} />
-                <TableBody>
-                  {pagedOrders.map((o) => (
-                    <TableRow key={o.id}>
-                      <TableCell className="font-mono text-gray-400">#{o.id}</TableCell>
-                      <TableCell className="text-gray-600">
-                        {user.role === 'driver' ? (o.customer?.name ?? '—') : (o.driver?.name ?? 'Unassigned')}
-                      </TableCell>
-                      <TableCell className="text-gray-600">{o.quantity_liters.toLocaleString()} L</TableCell>
-                      <TableCell><OrderStatusBadge status={o.status} /></TableCell>
-                      <TableCell className="text-gray-400">{format(new Date(o.created_at), 'dd MMM yy')}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-          {orders.length === 0 && (
-            <p className="text-sm text-gray-400 text-center py-2">
-              {user.role === 'driver' ? 'No deliveries yet.' : 'No orders yet.'}
-            </p>
-          )}
-        </div>
-      )}
-    </Modal>
-  )
 }
 
 // ─── Create User Modal ────────────────────────────────────────────────────────
@@ -293,14 +163,24 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
         </div>
 
         {form.role === 'customer' && (
-          <Input
-            label="Place / Area Name"
-            value={form.default_location_name}
-            error={errors.default_location_name}
-            onChange={(e) => set('default_location_name', e.target.value)}
-            placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
-            required
-          />
+          <div className="space-y-3 rounded-lg border border-water-100 bg-water-50/60 p-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-water-700">
+                User Registered Area
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                This is the customer area shown on their account.
+              </p>
+            </div>
+            <Input
+              label="Area Name"
+              value={form.default_location_name}
+              error={errors.default_location_name}
+              onChange={(e) => set('default_location_name', e.target.value)}
+              placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+              required
+            />
+          </div>
         )}
 
         {form.role === 'driver' && (
@@ -363,7 +243,7 @@ function EditUserModal({ user, onClose, onSaved }: { user: User; onClose: () => 
       <div className="space-y-4">
         <Input label="Full Name" value={name} onChange={(e) => setName(e.target.value)} />
         <Input label="Phone"     value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <p className="text-xs text-gray-400">Email and role cannot be changed here.</p>
+        <p className="text-xs text-gray-400">Role cannot be changed here.</p>
         <div className="flex gap-2 pt-1">
           <Button className="flex-1" loading={saving} onClick={() => void save()}>Save Changes</Button>
           <Button className="flex-1" variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
@@ -377,7 +257,6 @@ function EditUserModal({ user, onClose, onSaved }: { user: User; onClose: () => 
 
 function UserRow({
   user,
-  onView,
   onEdit,
   onApprove,
   onSuspend,
@@ -385,7 +264,6 @@ function UserRow({
   acting,
 }: {
   user: User
-  onView: () => void
   onEdit: () => void
   onApprove: () => void
   onSuspend: () => void
@@ -395,12 +273,6 @@ function UserRow({
   const isApproved = user.driver_profile?.is_approved
 
   const actions = [
-    {
-      label: 'View Profile',
-      variant: 'ghost' as const,
-      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>,
-      onClick: onView,
-    },
     {
       label: 'Edit Details',
       variant: 'secondary' as const,
@@ -432,7 +304,6 @@ function UserRow({
 
   const meta = [
     { label: 'Role',   value: <Badge color={roleBadgeColor[user.role]}>{user.role}</Badge> },
-    { label: 'Email',  value: displayEmail(user) },
     { label: 'Phone',  value: user.phone || '—' },
     ...(user.driver_profile ? [
       { label: 'Vehicle', value: <span className="font-mono">{user.driver_profile.vehicle_plate}</span> },
@@ -446,7 +317,7 @@ function UserRow({
   return (
     <ActionsMenu
       title={user.name}
-      subtitle={user.role === 'admin' ? user.email : (user.phone || 'Cell number login')}
+      subtitle={user.phone || (user.role === 'admin' ? 'Admin account' : 'Cell number login')}
       meta={meta}
       actions={actions}
     />
@@ -462,7 +333,6 @@ export default function AdminUsersPage(): React.JSX.Element {
   const [role,    setRole]    = useState<string>('')
   const [page,    setPage]    = useState<number>(1)
 
-  const [viewUserId,    setViewUserId]    = useState<number | null>(null)
   const [showCreateUser, setShowCreateUser] = useState(false)
   const [editUser,      setEditUser]      = useState<User | null>(null)
   const [deletePending, setDeletePending] = useState<DeletePending>(null)
@@ -586,15 +456,6 @@ export default function AdminUsersPage(): React.JSX.Element {
     return users.filter((user) => selectedUserIds.includes(user.id))
   }
 
-  function viewSelectedUser() {
-    const selected = selectedUsers()
-    if (selected.length !== 1) {
-      toast.error('Select one user to view.')
-      return
-    }
-    setViewUserId(selected[0].id)
-  }
-
   function deleteSelectedUsers() {
     const selected = selectedUsers()
     if (selected.length === 0) {
@@ -613,11 +474,11 @@ export default function AdminUsersPage(): React.JSX.Element {
           <EmptyState emoji="👤" title="No users found" description="Try adjusting your search or filter." />
         ) : (
           <Table
-            minWidth="640px"
+            minWidth="560px"
             toolbar={
               <TableToolbar
                 searchValue={search}
-                searchPlaceholder="Search by name, phone or email..."
+                searchPlaceholder="Search by name or phone..."
                 onSearchChange={(value) => { setSearch(value); setPage(1) }}
                 filters={
                   <Select
@@ -641,16 +502,6 @@ export default function AdminUsersPage(): React.JSX.Element {
                     count: selectedUserCount,
                     disabled: selectedUserCount === 0 || deleting,
                     onClick: deleteSelectedUsers,
-                  },
-                ]}
-                secondaryActions={[
-                  {
-                    label: 'View',
-                    icon: 'grid',
-                    onClick: () => {
-                      if (selectedUserCount === 1) viewSelectedUser()
-                      else toast.success('Table view is active.')
-                    },
                   },
                 ]}
               />
@@ -681,7 +532,6 @@ export default function AdminUsersPage(): React.JSX.Element {
                   className: 'w-12 px-3',
                 },
                 'Name',
-                'Email',
                 'Phone',
                 'Role',
                 'Status',
@@ -699,7 +549,6 @@ export default function AdminUsersPage(): React.JSX.Element {
                     />
                   </TableCell>
                   <TableCell className="font-medium text-gray-800">{user.name}</TableCell>
-                  <TableCell className="max-w-[180px] truncate text-gray-500">{displayEmail(user)}</TableCell>
                   <TableCell className="text-gray-500">{user.phone || '—'}</TableCell>
                   <TableCell><Badge color={roleBadgeColor[user.role]}>{user.role}</Badge></TableCell>
                   <TableCell>
@@ -709,7 +558,6 @@ export default function AdminUsersPage(): React.JSX.Element {
                   </TableCell>
                   <TableCell>
                     <UserRow user={user} acting={acting}
-                      onView={() => setViewUserId(user.id)}
                       onEdit={() => setEditUser(user)}
                       onApprove={() => setPending({ userId: user.id, type: 'approve' })}
                       onSuspend={() => setPending({ userId: user.id, type: 'suspend' })}
@@ -724,7 +572,6 @@ export default function AdminUsersPage(): React.JSX.Element {
       </div>
 
       {showCreateUser && <CreateUserModal onClose={() => setShowCreateUser(false)} onCreated={handleUserCreated} />}
-      {viewUserId !== null && <UserDetailModal userId={viewUserId} onClose={() => setViewUserId(null)} />}
       {editUser && <EditUserModal user={editUser} onClose={() => setEditUser(null)} onSaved={handleUserSaved} />}
 
       <ConfirmModal
