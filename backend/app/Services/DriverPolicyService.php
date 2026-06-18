@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DriverPayment;
 use App\Models\DriverProfile;
 use App\Models\Order;
+use App\Models\OrderStatusLog;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -186,14 +187,20 @@ class DriverPolicyService
             ? self::THRESHOLD_NEW_DRIVER
             : self::THRESHOLD_ESTABLISHED_DRIVER;
 
+        $isBlocked = $outstanding >= $threshold;
+
         $profile->forceFill([
             'payment_count'       => $paymentCount,
             'outstanding_balance' => $outstanding,
             // Auto-block crosses threshold; auto-unblock when paid back down.
             // An admin-set hard block (via a separate flow) should live in
             // its own column if needed — this one is policy-driven.
-            'is_blocked'          => $outstanding >= $threshold,
+            'is_blocked'          => $isBlocked,
         ])->save();
+
+        if ($isBlocked) {
+            $this->returnAcceptedOrdersToPool($driver);
+        }
 
         return $profile->refresh();
     }
@@ -222,5 +229,30 @@ class DriverPolicyService
     private function getOutstandingBalance(User $driver): float
     {
         return (float) ($driver->driverProfile?->outstanding_balance ?? 0.0);
+    }
+
+    /**
+     * When a driver crosses the payment threshold, any accepted deliveries
+     * they have not started yet are returned so another driver can take them.
+     */
+    private function returnAcceptedOrdersToPool(User $driver): void
+    {
+        Order::where('driver_id', $driver->id)
+            ->where('status', Order::STATUS_ACCEPTED)
+            ->get()
+            ->each(function (Order $order) use ($driver): void {
+                $order->update([
+                    'driver_id' => null,
+                    'status' => Order::STATUS_PENDING,
+                    'platform_fee' => null,
+                ]);
+
+                OrderStatusLog::create([
+                    'order_id' => $order->id,
+                    'status' => Order::STATUS_PENDING,
+                    'changed_by' => $driver->id,
+                    'note' => 'Returned to available orders because the driver reached the payment limit.',
+                ]);
+            });
     }
 }
