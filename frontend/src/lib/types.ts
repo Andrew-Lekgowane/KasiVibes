@@ -268,6 +268,7 @@ export interface DriverPayment {
   provider_reference?: string | null
   status: PaymentStatus
   proof_file: string | null
+  proof_file_url?: string | null
   proof_file_type: string | null
   driver_note: string | null
   admin_note: string | null

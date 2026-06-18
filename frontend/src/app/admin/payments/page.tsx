@@ -21,6 +21,13 @@ function fmt(n: number) {
   return `R ${n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+function getProofUrl(payment: DriverPayment): string | null {
+  if (payment.proof_file_url) return payment.proof_file_url
+  if (!payment.proof_file) return null
+
+  return `${API_URL}/storage/${payment.proof_file}`
+}
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STATUS_OPTIONS: SelectOption[] = [
@@ -63,6 +70,8 @@ function ReviewModal({
 
   const [note,   setNote]   = useState(initialNote)
   const [saving, setSaving] = useState(false)
+  const proofUrl = getProofUrl(payment)
+  const isPdfProof = payment.proof_file_type === 'pdf'
 
   async function handleSave() {
     if (mode === 'reject' && note.trim().length < 5) {
@@ -102,9 +111,9 @@ function ReviewModal({
           {payment.driver_note && (
             <p className="text-xs text-gray-500 italic">"{payment.driver_note}"</p>
           )}
-          {payment.proof_file && (
+          {proofUrl && (
             <a
-              href={`${API_URL}/storage/${payment.proof_file}`}
+              href={proofUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-water-500 hover:underline"
@@ -112,10 +121,48 @@ function ReviewModal({
               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
               </svg>
-              View proof of payment
+              Open proof of payment
             </a>
           )}
         </div>
+
+        {proofUrl && (
+          <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+            <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
+              <p className="text-xs font-semibold text-gray-600">
+                {isPdfProof ? 'PDF proof' : 'Image proof'}
+              </p>
+              <a
+                href={proofUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium text-water-500 hover:underline"
+              >
+                Open in new tab
+              </a>
+            </div>
+            {isPdfProof ? (
+              <object
+                data={proofUrl}
+                type="application/pdf"
+                className="h-[420px] w-full bg-gray-50"
+                aria-label="Payment proof PDF"
+              >
+                <div className="flex h-32 items-center justify-center px-4 text-center text-sm text-gray-500">
+                  PDF preview is unavailable in this browser. Use the link above to open the proof.
+                </div>
+              </object>
+            ) : (
+              <div className="max-h-[420px] overflow-auto bg-gray-50 p-2">
+                <img
+                  src={proofUrl}
+                  alt="Payment proof"
+                  className="mx-auto max-h-[390px] max-w-full rounded object-contain"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Note */}
         <div>
@@ -166,7 +213,7 @@ function PaymentRow({
 }) {
   const [deleting, setDeleting] = useState(false)
   const sb = STATUS_BADGE[payment.status]
-  const proofUrl = payment.proof_file ? `${API_URL}/storage/${payment.proof_file}` : null
+  const proofUrl = getProofUrl(payment)
 
   async function handleDelete() {
     setDeleting(true)
