@@ -11,22 +11,22 @@ class DriverSeeder extends Seeder
 {
     public function run(): void
     {
-        $driver = User::firstOrCreate(
+        $driver = User::updateOrCreate(
             ['email' => 'driver@water.dev'],
             [
-                'name'     => 'John Driver',
+                'name' => 'John Driver',
                 'password' => Hash::make('password'),
-                'phone'    => '+27729876543',
-                'role'     => User::ROLE_DRIVER,
+                'phone' => '+27729876543',
+                'role' => User::ROLE_DRIVER,
             ]
         );
 
-        DriverProfile::firstOrCreate(
+        DriverProfile::updateOrCreate(
             ['user_id' => $driver->id],
             [
-                'vehicle_plate'           => 'ABC 123 GP',
+                'vehicle_plate' => 'ABC 123 GP',
                 'vehicle_capacity_liters' => 5000,
-                'is_approved'             => true,
+                'is_approved' => true,
             ]
         );
     }

@@ -10,13 +10,13 @@ class AdminSeeder extends Seeder
 {
     public function run(): void
     {
-        User::firstOrCreate(
-            ['email' => 'admin@water.dev'],
+        User::updateOrCreate(
+            ['email' => 'lekgowaneak@gmail.com'],
             [
-                'name'     => 'Admin',
-                'password' => Hash::make('password'),
-                'phone'    => '+000000000',
-                'role'     => User::ROLE_ADMIN,
+                'name' => 'Admin',
+                'password' => Hash::make('Andrew@52645'),
+                'phone' => '+27000000000',
+                'role' => User::ROLE_ADMIN,
             ]
         );
     }
