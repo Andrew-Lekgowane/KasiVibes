@@ -3,10 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class DriverPayment extends Model
 {
     protected $table = 'driver_payments';
+
+    protected $appends = [
+        'proof_file_url',
+    ];
 
     protected $fillable = [
         'driver_id',
@@ -40,5 +45,14 @@ class DriverPayment extends Model
     public function reviewedBy()
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function getProofFileUrlAttribute(): ?string
+    {
+        if (!$this->proof_file) {
+            return null;
+        }
+
+        return url(Storage::disk('public')->url($this->proof_file));
     }
 }
