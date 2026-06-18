@@ -140,6 +140,51 @@ class DriverService
     }
 
     /**
+     * Driver confirms the delivery is complete. This closes the active job so
+     * the driver can continue accepting work; customer confirmation is tracked
+     * separately for admin control/audit.
+     *
+     * @throws AuthorizationException  When the driver does not own this order.
+     * @throws ValidationException     When the order is not actively delivering.
+     */
+    public function confirmDelivery(User $driver, Order $order): Order
+    {
+        if ($order->driver_id !== $driver->id) {
+            throw new AuthorizationException('You are not assigned to this order.');
+        }
+
+        if ($order->driver_delivery_confirmed_at !== null && $order->status === Order::STATUS_DELIVERED) {
+            return $this->hideProtectedDeliveryDetailsForOrder(
+                $order->load(['customer', 'driver', 'statusLogs.changedBy'])
+            );
+        }
+
+        if ($order->status !== Order::STATUS_IN_PROGRESS) {
+            throw ValidationException::withMessages([
+                'order' => ['You can only confirm a delivery that is currently in progress.'],
+            ]);
+        }
+
+        $order->update([
+            'status' => Order::STATUS_DELIVERED,
+            'driver_delivery_confirmed_at' => now(),
+        ]);
+
+        $this->orderService->logStatus(
+            $order,
+            Order::STATUS_DELIVERED,
+            $driver->id,
+            'Delivery confirmed by driver'
+        );
+
+        $this->driverPolicy->recomputeDriverState($driver);
+
+        return $this->hideProtectedDeliveryDetailsForOrder(
+            $order->load(['customer', 'driver', 'statusLogs.changedBy'])
+        );
+    }
+
+    /**
      * Paginated list of all orders assigned to this driver.
      */
     public function getDriverOrders(User $driver, int $page = 1): LengthAwarePaginator

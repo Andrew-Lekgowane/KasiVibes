@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\DriverProfile;
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -15,7 +15,7 @@ class AuthService
      *
      * @param  array{
      *   name: string,
-     *   email: string,
+     *   email?: string|null,
      *   password: string,
      *   phone: string,
      *   role: string,
@@ -27,11 +27,24 @@ class AuthService
      */
     public function register(array $data): array
     {
+        $phone = PhoneNumber::normalize($data['phone']);
+
+        if ($this->phoneExists($phone)) {
+            throw ValidationException::withMessages([
+                'phone' => ['An account already exists for this cell number.'],
+            ]);
+        }
+
+        $email = $data['email'] ?? null;
+        if ($email === null || trim($email) === '') {
+            $email = $this->generatedEmailForPhone($data['role'], $phone);
+        }
+
         $user = User::create([
             'name'     => $data['name'],
-            'email'    => $data['email'],
+            'email'    => strtolower($email),
             'password' => Hash::make($data['password']),
-            'phone'    => $data['phone'],
+            'phone'    => $phone,
             'default_location_name' => $data['role'] === User::ROLE_CUSTOMER
                 ? ($data['default_location_name'] ?? null)
                 : null,
@@ -62,16 +75,37 @@ class AuthService
      * @return array{ user: array<string, mixed>, token: string }
      * @throws ValidationException
      */
-    public function login(string $email, string $password): array
+    public function login(string $identifier, string $password): array
     {
-        if (!Auth::attempt(['email' => $email, 'password' => $password])) {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
-            ]);
+        $isAdminEmail = str_contains($identifier, '@');
+        $field = 'identifier';
+
+        if ($isAdminEmail) {
+            $user = User::query()
+                ->where('role', User::ROLE_ADMIN)
+                ->where('email', strtolower(trim($identifier)))
+                ->first();
+        } else {
+            $normalizedPhone = PhoneNumber::normalize($identifier);
+            $user = User::query()
+                ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER])
+                ->where('phone', $normalizedPhone)
+                ->first();
+
+            if (!$user) {
+                $user = User::query()
+                    ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER])
+                    ->whereNotNull('phone')
+                    ->get()
+                    ->first(fn (User $candidate): bool => PhoneNumber::normalize($candidate->phone) === $normalizedPhone);
+            }
         }
 
-        /** @var User $user */
-        $user = Auth::user();
+        if (!$user || !Hash::check($password, $user->password)) {
+            throw ValidationException::withMessages([
+                $field => ['The provided credentials are incorrect.'],
+            ]);
+        }
 
         // Revoke all previous tokens and issue a fresh one
         $user->tokens()->delete();
@@ -89,6 +123,54 @@ class AuthService
     public function logout(User $user): void
     {
         $user->currentAccessToken()->delete();
+    }
+
+    /**
+     * Update the authenticated user's own profile.
+     *
+     * @param  array<string, mixed> $data
+     * @return array<string, mixed>
+     * @throws ValidationException
+     */
+    public function updateProfile(User $user, array $data): array
+    {
+        $updates = [
+            'name' => $data['name'],
+        ];
+
+        if ($user->isAdmin()) {
+            $updates['email'] = strtolower(trim((string) $data['email']));
+            $updates['phone'] = $data['phone'] ?? null;
+        } else {
+            $phone = PhoneNumber::normalize($data['phone']);
+
+            if ($this->phoneExists($phone, $user->id)) {
+                throw ValidationException::withMessages([
+                    'phone' => ['An account already exists for this cell number.'],
+                ]);
+            }
+
+            $updates['phone'] = $phone;
+            $updates['email'] = PhoneNumber::syntheticEmail($user->role, $phone);
+        }
+
+        if ($user->isCustomer()) {
+            $updates['default_location_name'] = $data['default_location_name'];
+        }
+
+        $user->update($updates);
+
+        if ($user->isDriver()) {
+            $user->driverProfile()->updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'vehicle_plate' => $data['vehicle_plate'],
+                    'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
+                ]
+            );
+        }
+
+        return $this->formatUser($user->refresh());
     }
 
     /**
@@ -115,5 +197,31 @@ class AuthService
         }
 
         return $data;
+    }
+
+    private function generatedEmailForPhone(string $role, string $phone): string
+    {
+        return PhoneNumber::syntheticEmail($role, $phone);
+    }
+
+    private function phoneExists(string $phone, ?int $ignoreUserId = null): bool
+    {
+        $query = User::where('phone', $phone);
+
+        if ($ignoreUserId !== null) {
+            $query->where('id', '!=', $ignoreUserId);
+        }
+
+        if ($query->exists()) {
+            return true;
+        }
+
+        $fallbackQuery = User::query()
+            ->whereNotNull('phone')
+            ->when($ignoreUserId !== null, fn ($q) => $q->where('id', '!=', $ignoreUserId));
+
+        return $fallbackQuery
+            ->get(['id', 'phone'])
+            ->contains(fn (User $user): bool => PhoneNumber::normalize($user->phone) === $phone);
     }
 }

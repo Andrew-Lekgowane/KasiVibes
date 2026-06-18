@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Requests\UpdateCustomerLocationsRequest;
+use App\Http\Requests\UpdateProfileRequest;
 use App\Services\AuthService;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ class AuthController extends Controller
     {
         try {
             $result = $this->authService->login(
-                $request->validated('email'),
+                $request->validated('identifier'),
                 $request->validated('password')
             );
 
@@ -54,6 +55,20 @@ class AuthController extends Controller
         return response()->json(
             $this->authService->formatUser($request->user())
         );
+    }
+
+    public function updateProfile(UpdateProfileRequest $request): JsonResponse
+    {
+        try {
+            return response()->json(
+                $this->authService->updateProfile($request->user(), $request->validated())
+            );
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        }
     }
 
     public function updateLocations(UpdateCustomerLocationsRequest $request): JsonResponse

@@ -29,6 +29,8 @@ class Order extends Model
         'payment_provider_reference',
         'payment_provider_payload',
         'paid_at',
+        'customer_delivery_confirmed_at',
+        'driver_delivery_confirmed_at',
     ];
 
     protected $appends = [
@@ -44,6 +46,8 @@ class Order extends Model
         'items'        => 'array',
         'payment_provider_payload' => 'array',
         'paid_at'      => 'datetime',
+        'customer_delivery_confirmed_at' => 'datetime',
+        'driver_delivery_confirmed_at'   => 'datetime',
     ];
 
     // Status constants

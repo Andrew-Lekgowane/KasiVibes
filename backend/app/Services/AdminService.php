@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\DriverProfile;
 use App\Models\Order;
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Support\PhoneNumber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -64,10 +67,64 @@ class AdminService
             ->when($role,   fn($q) => $q->where('role', $role))
             ->when($search, fn($q) => $q->where(function ($q) use ($search) {
                 $q->where('name',  'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
             }))
             ->orderBy('created_at', 'desc')
             ->paginate(6, ['*'], 'page', $page);
+    }
+
+    /**
+     * Admin-created accounts are limited to customers and drivers.
+     *
+     * @param  array{
+     *   name: string,
+     *   phone: string,
+     *   password: string,
+     *   role: string,
+     *   default_location_name?: string|null,
+     *   vehicle_plate?: string|null,
+     *   vehicle_capacity_liters?: int|null,
+     *   is_approved?: bool|null
+     * } $data
+     */
+    public function createUser(array $data): User
+    {
+        if (!in_array($data['role'], [User::ROLE_CUSTOMER, User::ROLE_DRIVER], true)) {
+            throw ValidationException::withMessages([
+                'role' => ['Admins cannot create admin accounts here. Use the seeded admin account.'],
+            ]);
+        }
+
+        $phone = PhoneNumber::normalize($data['phone']);
+
+        if ($this->phoneExists($phone)) {
+            throw ValidationException::withMessages([
+                'phone' => ['An account already exists for this cell number.'],
+            ]);
+        }
+
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => PhoneNumber::syntheticEmail($data['role'], $phone),
+            'password' => Hash::make($data['password']),
+            'phone' => $phone,
+            'role' => $data['role'],
+            'default_location_name' => $data['role'] === User::ROLE_CUSTOMER
+                ? ($data['default_location_name'] ?? null)
+                : null,
+        ]);
+
+        if ($user->isDriver()) {
+            DriverProfile::create([
+                'user_id' => $user->id,
+                'vehicle_plate' => $data['vehicle_plate'],
+                'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
+                'is_approved' => (bool) ($data['is_approved'] ?? true),
+            ]);
+        }
+
+        return $user->fresh('driverProfile');
     }
 
     /**
@@ -160,6 +217,18 @@ class AdminService
      */
     public function updateUser(User $user, array $data): User
     {
+        if (array_key_exists('phone', $data)) {
+            $phone = PhoneNumber::normalize($data['phone']);
+
+            if ($this->phoneExists($phone, $user->id)) {
+                throw ValidationException::withMessages([
+                    'phone' => ['An account already exists for this cell number.'],
+                ]);
+            }
+
+            $data['phone'] = $phone;
+        }
+
         $user->update(array_filter([
             'name'  => $data['name']  ?? null,
             'phone' => $data['phone'] ?? null,
@@ -456,5 +525,26 @@ class AdminService
                 'user' => ['The specified user is not a driver.'],
             ]);
         }
+    }
+
+    private function phoneExists(string $phone, ?int $ignoreUserId = null): bool
+    {
+        $query = User::where('phone', $phone);
+
+        if ($ignoreUserId !== null) {
+            $query->where('id', '!=', $ignoreUserId);
+        }
+
+        if ($query->exists()) {
+            return true;
+        }
+
+        $fallbackQuery = User::query()
+            ->whereNotNull('phone')
+            ->when($ignoreUserId !== null, fn ($q) => $q->where('id', '!=', $ignoreUserId));
+
+        return $fallbackQuery
+            ->get(['id', 'phone'])
+            ->contains(fn (User $user): bool => PhoneNumber::normalize($user->phone) === $phone);
     }
 }

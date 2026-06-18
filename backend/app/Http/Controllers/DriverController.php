@@ -90,4 +90,20 @@ class DriverController extends Controller
             ], 422);
         }
     }
+
+    public function confirmDelivery(Request $request, Order $order): JsonResponse
+    {
+        try {
+            $result = $this->driverService->confirmDelivery($request->user(), $order);
+
+            return response()->json($result);
+        } catch (AuthorizationException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors'  => $e->errors(),
+            ], 422);
+        }
+    }
 }

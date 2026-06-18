@@ -276,27 +276,21 @@ class OrderService
             throw new AuthorizationException('You do not have permission to confirm this delivery.');
         }
 
-        if ($order->status !== Order::STATUS_IN_PROGRESS) {
+        if (!in_array($order->status, [Order::STATUS_IN_PROGRESS, Order::STATUS_DELIVERED], true)) {
             throw ValidationException::withMessages([
                 'order' => ['You can only confirm delivery after the driver has started the delivery.'],
             ]);
         }
 
-        $order->update(['status' => Order::STATUS_DELIVERED]);
+        if ($order->customer_delivery_confirmed_at === null) {
+            $order->update(['customer_delivery_confirmed_at' => now()]);
 
-        $this->logStatus(
-            $order,
-            Order::STATUS_DELIVERED,
-            $customer->id,
-            'Delivery confirmed by customer'
-        );
-
-        if ($order->driver_id !== null) {
-            $driver = User::find($order->driver_id);
-
-            if ($driver !== null) {
-                $this->driverPolicy->recomputeDriverState($driver);
-            }
+            $this->logStatus(
+                $order,
+                $order->status,
+                $customer->id,
+                'Delivery confirmed by customer'
+            );
         }
 
         $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);

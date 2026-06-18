@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AdminCreateUserRequest;
 use App\Http\Requests\AdminUpdateOrderStatusRequest;
 use App\Http\Requests\AssignDriverRequest;
 use App\Http\Requests\UpdatePlatformSettingsRequest;
@@ -31,6 +32,11 @@ class AdminController extends Controller
         ]);
 
         return response()->json($users);
+    }
+
+    public function createUser(AdminCreateUserRequest $request): JsonResponse
+    {
+        return response()->json($this->adminService->createUser($request->validated()), 201);
     }
 
     public function orders(Request $request): JsonResponse

@@ -33,6 +33,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me',      [AuthController::class, 'me']);
+    Route::patch('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::patch('/auth/locations', [AuthController::class, 'updateLocations']);
 
     // ─── Feedback (any authenticated role) ──────────────────────────────────
@@ -63,6 +64,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/driver/orders/my',                 [DriverController::class, 'myOrders']);
             Route::post('/driver/orders/{order}/accept',    [DriverController::class, 'acceptOrder']);
             Route::post('/driver/orders/{order}/release',   [DriverController::class, 'releaseOrder']);
+            Route::post('/driver/orders/{order}/confirm-delivery', [DriverController::class, 'confirmDelivery']);
             Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
 
             // Earnings (pricing is global now — read via GET /pricing)
@@ -83,6 +85,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Users
         Route::get('/users',                        [AdminController::class, 'users']);
+        Route::post('/users',                       [AdminController::class, 'createUser']);
         Route::get('/users/{user}',                 [AdminController::class, 'showUser']);
         Route::patch('/users/{user}',               [AdminController::class, 'updateUser']);
         Route::delete('/users/{user}',              [AdminController::class, 'deleteUser']);
