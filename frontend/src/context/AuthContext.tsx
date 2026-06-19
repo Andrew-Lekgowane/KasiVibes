@@ -120,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       saveAuth(data.token, data.user)
       setToken(data.token)
       setUserState(data.user)
-      router.push(redirectByRole(data.user.role))
+      router.push(redirectByRole(data.user))
     },
     [router]
   )

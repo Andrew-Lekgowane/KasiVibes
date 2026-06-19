@@ -1,7 +1,10 @@
 import axios, { AxiosError, AxiosInstance } from 'axios'
 import type {
   AdminDriverFees,
+  AdminAccessSnapshot,
+  AdminType,
   AdminStats,
+  AuditLog,
   AuthResponse,
   CreateOrderPayload,
   DriverEarnings,
@@ -201,9 +204,44 @@ interface AdminCreateUserPayload {
   is_approved?: boolean
 }
 
+interface AdminCreateAdminPayload {
+  name: string
+  email: string
+  phone?: string
+  password: string
+  password_confirmation: string
+  admin_type_id: number
+}
+
+interface AdminTypePayload {
+  name: string
+  permissions: string[]
+}
+
 export const adminApi = {
   stats: (): Promise<AdminStats> =>
     api.get<AdminStats>('/admin/stats').then((r) => r.data),
+
+  access: (): Promise<AdminAccessSnapshot> =>
+    api.get<AdminAccessSnapshot>('/admin/access').then((r) => r.data),
+
+  createAdmin: (payload: AdminCreateAdminPayload): Promise<{ message: string; admin: User }> =>
+    api.post('/admin/access/admins', payload).then((r) => r.data),
+
+  updateAdminType: (userId: number, adminTypeId: number): Promise<{ message: string; admin: User }> =>
+    api.patch(`/admin/access/admins/${userId}/type`, { admin_type_id: adminTypeId }).then((r) => r.data),
+
+  createAdminType: (payload: AdminTypePayload): Promise<{ message: string; admin_type: AdminType }> =>
+    api.post('/admin/access/types', payload).then((r) => r.data),
+
+  updateAdminTypePermissions: (id: number, payload: Partial<AdminTypePayload>): Promise<{ message: string; admin_type: AdminType }> =>
+    api.patch(`/admin/access/types/${id}`, payload).then((r) => r.data),
+
+  deleteAdminType: (id: number): Promise<MessageResponse> =>
+    api.delete<MessageResponse>(`/admin/access/types/${id}`).then((r) => r.data),
+
+  auditLogs: (params?: { search?: string; action?: string; page?: number }): Promise<PaginatedResponse<AuditLog>> =>
+    api.get<PaginatedResponse<AuditLog>>('/admin/audit-logs', { params }).then((r) => r.data),
 
   // Users
   users: (params?: UserListParams): Promise<PaginatedResponse<User>> =>

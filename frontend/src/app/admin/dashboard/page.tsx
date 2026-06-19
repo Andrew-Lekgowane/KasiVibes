@@ -18,14 +18,19 @@ import {
   TableToolbar,
 } from '@/components/ui/Table'
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge'
+import { useAuth } from '@/context/AuthContext'
 import { useAdminStats } from '@/hooks/useAdminStats'
 import { adminApi, getErrorMessage } from '@/lib/api'
+import { ADMIN_PERMISSIONS, adminCan } from '@/lib/permissions'
 import type { Order } from '@/lib/types'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 
 export default function AdminDashboard(): React.JSX.Element {
+  const { user } = useAuth()
   const { stats, loading } = useAdminStats()
+  const canViewOrders = adminCan(user, ADMIN_PERMISSIONS.VIEW_ORDERS)
+  const canManageOrders = adminCan(user, ADMIN_PERMISSIONS.MANAGE_ORDERS)
 
   const [recentOrders,        setRecentOrders]        = useState<Order[]>([])
   const [loadingRecentOrders, setLoadingRecentOrders] = useState(true)
@@ -34,12 +39,18 @@ export default function AdminDashboard(): React.JSX.Element {
   const [bulkDeletingRecent, setBulkDeletingRecent] = useState(false)
 
   const loadRecentOrders = useCallback(() => {
+    if (!canViewOrders) {
+      setRecentOrders([])
+      setLoadingRecentOrders(false)
+      return
+    }
+
     setLoadingRecentOrders(true)
     adminApi.orders({ page: 1 })
       .then((res) => setRecentOrders(res.data.slice(0, 6)))
       .catch((err) => toast.error(getErrorMessage(err)))
       .finally(() => setLoadingRecentOrders(false))
-  }, [])
+  }, [canViewOrders])
 
   useEffect(() => { loadRecentOrders() }, [loadRecentOrders])
   useEffect(() => { setSelectedRecentOrderIds([]) }, [recentSearch])
@@ -144,7 +155,7 @@ export default function AdminDashboard(): React.JSX.Element {
         ) : (
           <>
 
-            {/* Recent orders */}
+            {canViewOrders && (
             <section aria-labelledby="recent-heading">
               <div className="flex items-center justify-between mb-3">
                 <h3 id="recent-heading" className="text-xs font-semibold uppercase tracking-wider text-gray-400">
@@ -168,14 +179,14 @@ export default function AdminDashboard(): React.JSX.Element {
                       searchPlaceholder="Search ID, customer or driver..."
                       onSearchChange={setRecentSearch}
                       primaryActions={[
-                        {
+                        ...(canManageOrders ? [{
                           label: 'Delete Selected',
-                          variant: 'danger',
-                          icon: 'trash',
+                          variant: 'danger' as const,
+                          icon: 'trash' as const,
                           count: selectedRecentOrderCount,
                           disabled: selectedRecentOrderCount === 0 || bulkDeletingRecent,
                           onClick: () => void cancelSelectedRecentOrders(),
-                        },
+                        }] : []),
                       ]}
                     />
                   }
@@ -193,7 +204,7 @@ export default function AdminDashboard(): React.JSX.Element {
                 >
                   <TableHead
                     columns={[
-                      {
+                      ...(canManageOrders ? [{
                         key: 'select',
                         label: (
                           <TableCheckbox
@@ -204,7 +215,7 @@ export default function AdminDashboard(): React.JSX.Element {
                           />
                         ),
                         className: 'w-12 px-3',
-                      },
+                      }] : []),
                       'ID',
                       'Customer',
                       'Driver',
@@ -216,13 +227,15 @@ export default function AdminDashboard(): React.JSX.Element {
                   <TableBody>
                     {visibleRecentOrders.map((order) => (
                       <TableRow key={order.id} selected={selectedRecentOrderIds.includes(order.id)}>
-                        <TableCell className="w-12 px-3">
-                          <TableCheckbox
-                            checked={selectedRecentOrderIds.includes(order.id)}
-                            label={`Select order ${order.id}`}
-                            onChange={(checked) => toggleRecentOrderSelection(order.id, checked)}
-                          />
-                        </TableCell>
+                        {canManageOrders && (
+                          <TableCell className="w-12 px-3">
+                            <TableCheckbox
+                              checked={selectedRecentOrderIds.includes(order.id)}
+                              label={`Select order ${order.id}`}
+                              onChange={(checked) => toggleRecentOrderSelection(order.id, checked)}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="font-mono text-xs text-gray-400">#{order.id}</TableCell>
                         <TableCell className="font-medium text-gray-800">{order.customer?.name ?? '—'}</TableCell>
                         <TableCell className="text-gray-500">{order.driver?.name ?? <Badge color="yellow">Unassigned</Badge>}</TableCell>
@@ -237,6 +250,7 @@ export default function AdminDashboard(): React.JSX.Element {
                 </Table>
               )}
             </section>
+            )}
           </>
         )}
       </div>

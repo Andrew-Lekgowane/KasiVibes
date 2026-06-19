@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useAvailableOrders } from '@/hooks/useOrders'
+import { DriverApprovalPending } from '@/components/driver/DriverApprovalPending'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import toast from 'react-hot-toast'
@@ -54,12 +55,7 @@ export default function DriverOrdersPage() {
         </div>
 
         {!driverApproved ? (
-          <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-5 text-center">
-            <p className="text-sm font-semibold text-yellow-900">Admin approval pending</p>
-            <p className="mt-1 text-sm text-yellow-800">
-              Available orders unlock after an admin approves your driver account.
-            </p>
-          </div>
+          <DriverApprovalPending />
         ) : loading ? (
           <PageLoader />
         ) : orders.length === 0 ? (
@@ -76,7 +72,7 @@ export default function DriverOrdersPage() {
                 order={order}
                 showCreatedTime
                 actions={
-                  <Button size="sm" onClick={() => requestAccept(order.id)}>
+                  <Button size="sm" className="order-water-attention" onClick={() => requestAccept(order.id)}>
                     Accept Order
                   </Button>
                 }

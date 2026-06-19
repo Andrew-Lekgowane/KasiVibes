@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/Card'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useDriverOrders } from '@/hooks/useOrders'
+import { DriverApprovalPending } from '@/components/driver/DriverApprovalPending'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi, getErrorMessage } from '@/lib/api'
 import type { OrderStatus } from '@/lib/types'
@@ -57,6 +58,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
           <Button
             size="sm"
             variant="secondary"
+            className="order-water-attention"
             onClick={() => setPending({ orderId, action: 'in_progress' })}
           >
             Start Delivery
@@ -76,6 +78,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
             size="sm"
+            className="order-water-attention"
             onClick={() => setPending({ orderId, action: 'complete' })}
           >
             Confirm Delivered
@@ -99,10 +102,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
         </div>
 
         {!driverApproved ? (
-          <EmptyState
-            title="Approval required"
-            description="Your deliveries will appear here after an admin approves your driver account."
-          />
+          <DriverApprovalPending />
         ) : loading ? (
           <PageLoader />
         ) : orders.length === 0 ? (

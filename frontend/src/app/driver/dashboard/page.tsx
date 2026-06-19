@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { OrderCard } from '@/components/orders/OrderCard'
+import { DriverApprovalPending } from '@/components/driver/DriverApprovalPending'
 import { DriverPaymentWarningCard } from '@/components/payments/DriverPaymentWarningCard'
 import { SubmitPaymentModal } from '@/components/payments/SubmitPaymentModal'
 import { useAvailableOrders, useDriverOrders } from '@/hooks/useOrders'
@@ -165,14 +166,7 @@ export default function DriverDashboard(): React.JSX.Element {
             </p>
           </div>
 
-          {!driverApproved && (
-            <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3">
-              <p className="text-sm font-semibold text-yellow-900">Admin approval pending</p>
-              <p className="mt-1 text-sm text-yellow-800">
-                You can sign in now, but accepting and managing delivery orders unlocks after an admin approves your driver account.
-              </p>
-            </div>
-          )}
+            {!driverApproved && <DriverApprovalPending compact />}
 
           {paymentStats && (
             <DriverPaymentWarningCard
@@ -208,6 +202,7 @@ export default function DriverDashboard(): React.JSX.Element {
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="order-water-attention"
                             onClick={() => request({ type: 'start', orderId: order.id })}
                           >
                             Start Delivery
@@ -230,6 +225,7 @@ export default function DriverDashboard(): React.JSX.Element {
                           )}
                           <Button
                             size="sm"
+                            className="order-water-attention"
                             onClick={() => request({ type: 'complete', orderId: order.id })}
                           >
                             Confirm Delivered
@@ -256,10 +252,7 @@ export default function DriverDashboard(): React.JSX.Element {
           />
 
           {!driverApproved ? (
-            <EmptyState
-              title="Approval required"
-              description="Available orders will appear here after your driver account is approved."
-            />
+            <DriverApprovalPending />
           ) : loadingAvailable ? (
             <PageLoader />
           ) : (available?.data ?? []).length === 0 ? (
@@ -276,7 +269,7 @@ export default function DriverDashboard(): React.JSX.Element {
                   order={order}
                   showCreatedTime
                   actions={
-                    <Button size="sm" onClick={() => request({ type: 'accept', orderId: order.id })}>
+                    <Button size="sm" className="order-water-attention" onClick={() => request({ type: 'accept', orderId: order.id })}>
                       Accept Order
                     </Button>
                   }

@@ -87,7 +87,7 @@ export default function RegisterPage() {
       } else {
         saveAuth(data.token, data.user)
         toast.success('Welcome to WaterDrops!')
-        window.location.href = redirectByRole(data.user.role)
+        window.location.href = redirectByRole(data.user)
       }
     } catch (err) {
       const msg = getErrorMessage(err)

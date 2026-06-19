@@ -151,7 +151,7 @@ export function OrderCard({
             <button
               type="button"
               onClick={openGoogleMaps}
-              className="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition sm:w-auto"
+              className="order-water-attention inline-flex w-full items-center justify-center rounded-lg border border-water-200 bg-white px-3 py-2 text-sm font-semibold text-water-700 transition hover:bg-water-50 sm:w-auto"
             >
               Navigate
             </button>

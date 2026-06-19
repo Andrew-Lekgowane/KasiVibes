@@ -43,7 +43,10 @@ export default function CustomerOrdersPage(): React.JSX.Element {
             {data ? `${data.total} total order${data.total !== 1 ? 's' : ''}` : ''}
           </p>
           <Link href="/customer/orders/new" className="w-full sm:w-auto">
-            <Button size="sm" className="w-full sm:w-auto">+ New Order</Button>
+            <Button size="sm" className="order-water-attention w-full sm:w-auto">
+              <span aria-hidden="true">🚰</span>
+              Order Water Now
+            </Button>
           </Link>
         </div>
 
@@ -56,7 +59,10 @@ export default function CustomerOrdersPage(): React.JSX.Element {
             description="Your order history will appear here."
             action={
               <Link href="/customer/orders/new">
-                <Button size="sm">Place First Order</Button>
+                <Button size="sm" className="order-water-attention">
+                  <span aria-hidden="true">🚰</span>
+                  Order Water Now
+                </Button>
               </Link>
             }
           />

@@ -12,7 +12,7 @@ export default function RootPage() {
 
   useEffect(() => {
     if (!loading) {
-      router.replace(user ? redirectByRole(user.role) : '/login')
+      router.replace(user ? redirectByRole(user) : '/login')
     }
   }, [loading, user, router])
 

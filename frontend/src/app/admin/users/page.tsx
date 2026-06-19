@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
+import { useAuth } from '@/context/AuthContext'
 import {
   Table,
   TableBody,
@@ -22,6 +23,7 @@ import {
   TableToolbar,
 } from '@/components/ui/Table'
 import { adminApi, getErrorFields, getErrorMessage } from '@/lib/api'
+import { ADMIN_PERMISSIONS, adminCan } from '@/lib/permissions'
 import type { PaginatedResponse, User, UserRole } from '@/lib/types'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
@@ -134,7 +136,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
     <Modal open onClose={onClose} title="Create User" maxWidth="lg">
       <div className="space-y-4">
         <p className="text-sm text-gray-500">
-          Admin accounts are created by the seeded admin only. Use this form to create customers or drivers.
+          Use Admin Access for admin accounts. Use this form to create customers or drivers.
         </p>
 
         <div className="grid grid-cols-2 gap-2 rounded-lg bg-water-50 p-1 ring-1 ring-water-100">
@@ -262,6 +264,8 @@ function UserRow({
   onSuspend,
   onDelete,
   acting,
+  canManageUsers,
+  canManageDrivers,
 }: {
   user: User
   onEdit: () => void
@@ -269,6 +273,8 @@ function UserRow({
   onSuspend: () => void
   onDelete: () => void
   acting: boolean
+  canManageUsers: boolean
+  canManageDrivers: boolean
 }) {
   const isApproved = user.driver_profile?.is_approved
 
@@ -276,20 +282,21 @@ function UserRow({
     {
       label: 'Edit Details',
       variant: 'secondary' as const,
+      hidden: !canManageUsers,
       icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>,
       onClick: onEdit,
     },
     {
       label: 'Approve Driver',
       variant: 'primary' as const,
-      hidden: user.role !== 'driver' || !!isApproved,
+      hidden: !canManageDrivers || user.role !== 'driver' || !!isApproved,
       icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>,
       onClick: onApprove,
     },
     {
       label: 'Suspend Driver',
       variant: 'danger' as const,
-      hidden: user.role !== 'driver' || !isApproved,
+      hidden: !canManageDrivers || user.role !== 'driver' || !isApproved,
       loading: acting,
       icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>,
       onClick: onSuspend,
@@ -297,6 +304,7 @@ function UserRow({
     {
       label: 'Delete User',
       variant: 'danger' as const,
+      hidden: !canManageUsers,
       icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>,
       onClick: onDelete,
     },
@@ -327,6 +335,7 @@ function UserRow({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminUsersPage(): React.JSX.Element {
+  const { user: currentUser } = useAuth()
   const [data,    setData]    = useState<PaginatedResponse<User> | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [search,  setSearch]  = useState<string>('')
@@ -432,6 +441,8 @@ export default function AdminUsersPage(): React.JSX.Element {
   }
 
   const users = data?.data ?? []
+  const canManageUsers = adminCan(currentUser, ADMIN_PERMISSIONS.MANAGE_USERS)
+  const canManageDrivers = adminCan(currentUser, ADMIN_PERMISSIONS.MANAGE_DRIVERS)
   const visibleUserIds = users.map((user) => user.id)
   const selectedUserCount = selectedUserIds.length
   const allVisibleSelected = visibleUserIds.length > 0 && visibleUserIds.every((id) => selectedUserIds.includes(id))
@@ -489,20 +500,22 @@ export default function AdminUsersPage(): React.JSX.Element {
                   />
                 }
                 primaryActions={[
-                  {
-                    label: 'Create User',
-                    variant: 'primary',
-                    icon: 'plus',
-                    onClick: () => setShowCreateUser(true),
-                  },
-                  {
-                    label: 'Delete Selected',
-                    variant: 'danger',
-                    icon: 'trash',
-                    count: selectedUserCount,
-                    disabled: selectedUserCount === 0 || deleting,
-                    onClick: deleteSelectedUsers,
-                  },
+                  ...(canManageUsers ? [
+                    {
+                      label: 'Create User',
+                      variant: 'primary' as const,
+                      icon: 'plus' as const,
+                      onClick: () => setShowCreateUser(true),
+                    },
+                    {
+                      label: 'Delete Selected',
+                      variant: 'danger' as const,
+                      icon: 'trash' as const,
+                      count: selectedUserCount,
+                      disabled: selectedUserCount === 0 || deleting,
+                      onClick: deleteSelectedUsers,
+                    },
+                  ] : []),
                 ]}
               />
             }
@@ -519,7 +532,7 @@ export default function AdminUsersPage(): React.JSX.Element {
           >
             <TableHead
               columns={[
-                {
+                ...(canManageUsers ? [{
                   key: 'select',
                   label: (
                     <TableCheckbox
@@ -530,7 +543,7 @@ export default function AdminUsersPage(): React.JSX.Element {
                     />
                   ),
                   className: 'w-12 px-3',
-                },
+                }] : []),
                 'Name',
                 'Phone',
                 'Role',
@@ -541,13 +554,15 @@ export default function AdminUsersPage(): React.JSX.Element {
             <TableBody>
               {users.map((user) => (
                 <TableRow key={user.id} selected={selectedUserIds.includes(user.id)}>
-                  <TableCell className="w-12 px-3">
-                    <TableCheckbox
-                      checked={selectedUserIds.includes(user.id)}
-                      label={`Select ${user.name}`}
-                      onChange={(checked) => toggleUserSelection(user.id, checked)}
-                    />
-                  </TableCell>
+                  {canManageUsers && (
+                    <TableCell className="w-12 px-3">
+                      <TableCheckbox
+                        checked={selectedUserIds.includes(user.id)}
+                        label={`Select ${user.name}`}
+                        onChange={(checked) => toggleUserSelection(user.id, checked)}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-medium text-gray-800">{user.name}</TableCell>
                   <TableCell className="text-gray-500">{user.phone || '—'}</TableCell>
                   <TableCell><Badge color={roleBadgeColor[user.role]}>{user.role}</Badge></TableCell>
@@ -558,6 +573,8 @@ export default function AdminUsersPage(): React.JSX.Element {
                   </TableCell>
                   <TableCell>
                     <UserRow user={user} acting={acting}
+                      canManageUsers={canManageUsers}
+                      canManageDrivers={canManageDrivers}
                       onEdit={() => setEditUser(user)}
                       onApprove={() => setPending({ userId: user.id, type: 'approve' })}
                       onSuspend={() => setPending({ userId: user.id, type: 'suspend' })}

@@ -52,7 +52,10 @@ export default function CustomerDashboard(): React.JSX.Element {
               <p className="text-sm text-gray-500 mt-0.5">Track your water deliveries below.</p>
             </div>
             <Link href="/customer/orders/new" className="w-full sm:w-auto">
-              <Button className="w-full sm:w-auto">+ New Order</Button>
+              <Button className="order-water-attention w-full sm:w-auto">
+                <span aria-hidden="true">🚰</span>
+                Order Water Now
+              </Button>
             </Link>
           </div>
 
@@ -80,7 +83,10 @@ export default function CustomerDashboard(): React.JSX.Element {
               description="Place your first water delivery and a driver will pick it up."
               action={
                 <Link href="/customer/orders/new">
-                  <Button>Order Water Now</Button>
+                  <Button className="order-water-attention">
+                    <span aria-hidden="true">🚰</span>
+                    Order Water Now
+                  </Button>
                 </Link>
               }
             />

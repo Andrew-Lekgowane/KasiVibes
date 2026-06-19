@@ -34,17 +34,48 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   helperText?: string
 }
 
-export function Input({ label, error, helperText, id, className = '', ...props }: InputProps): React.JSX.Element {
+export function Input({ label, error, helperText, id, className = '', type, ...props }: InputProps): React.JSX.Element {
   const fieldId = id ?? label?.toLowerCase().replace(/\s+/g, '_')
+  const [showPassword, setShowPassword] = React.useState(false)
+  const isPassword = type === 'password'
+  const inputType = isPassword && showPassword ? 'text' : type
 
   return (
     <div className="flex flex-col gap-1">
       {label && <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>}
-      <input
-        id={fieldId}
-        className={[baseInput, error ? errorBorder : defaultBorder, className].join(' ')}
-        {...props}
-      />
+      <div className="relative">
+        <input
+          id={fieldId}
+          type={inputType}
+          className={[
+            baseInput,
+            isPassword ? 'pr-10' : '',
+            error ? errorBorder : defaultBorder,
+            className,
+          ].join(' ')}
+          {...props}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShowPassword((current) => !current)}
+            disabled={props.disabled}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-gray-400 transition-colors hover:text-water-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {showPassword ? (
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3l18 18M10.584 10.587A2 2 0 0012 14a2 2 0 001.414-3.414M9.88 4.25A10.64 10.64 0 0112 4c5.523 0 9.5 5 10 8-.18 1.08-.8 2.38-1.78 3.62M6.11 6.12C3.74 7.62 2.34 10.05 2 12c.5 3 4.477 8 10 8 1.68 0 3.21-.46 4.52-1.18" />
+              </svg>
+            ) : (
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15a3 3 0 100-6 3 3 0 000 6z" />
+              </svg>
+            )}
+          </button>
+        )}
+      </div>
       {error      && <FieldError   message={error}      />}
       {helperText && !error && <FieldHelper message={helperText} />}
     </div>

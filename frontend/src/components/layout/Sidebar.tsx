@@ -5,11 +5,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
 import { BrandLogo } from '@/components/brand/BrandLogo'
+import { ADMIN_PERMISSIONS, adminCan } from '@/lib/permissions'
+import type { User } from '@/lib/types'
 
 interface NavItem {
   href: string
   label: string
   icon: React.ReactNode
+  permission?: string
 }
 
 const profileNavItem: NavItem = {
@@ -114,6 +117,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/dashboard',
     label: 'Dashboard',
+    permission: ADMIN_PERMISSIONS.VIEW_DASHBOARD,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
@@ -123,6 +127,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/users',
     label: 'Users',
+    permission: ADMIN_PERMISSIONS.VIEW_USERS,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -132,6 +137,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/orders',
     label: 'Orders',
+    permission: ADMIN_PERMISSIONS.VIEW_ORDERS,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -141,6 +147,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/drivers',
     label: 'Driver Approvals',
+    permission: ADMIN_PERMISSIONS.MANAGE_DRIVERS,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
@@ -150,6 +157,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/fees',
     label: 'Platform Fees',
+    permission: ADMIN_PERMISSIONS.VIEW_FEES,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -160,6 +168,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/payments',
     label: 'Payment Submissions',
+    permission: ADMIN_PERMISSIONS.MANAGE_PAYMENTS,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -170,6 +179,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/pricing',
     label: 'Delivery Pricing',
+    permission: ADMIN_PERMISSIONS.MANAGE_SETTINGS,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -180,6 +190,7 @@ const adminNav: NavItem[] = [
   {
     href: '/admin/feedback',
     label: 'Feedback Inbox',
+    permission: ADMIN_PERMISSIONS.MANAGE_FEEDBACK,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -187,11 +198,49 @@ const adminNav: NavItem[] = [
       </svg>
     ),
   },
+  {
+    href: '/admin/support',
+    label: 'Support Tickets',
+    permission: ADMIN_PERMISSIONS.MANAGE_SUPPORT,
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+      </svg>
+    ),
+  },
+  {
+    href: '/admin/access',
+    label: 'Admin Access',
+    permission: ADMIN_PERMISSIONS.MANAGE_ADMINS,
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M12 11c1.657 0 3-1.567 3-3.5S13.657 4 12 4 9 5.567 9 7.5 10.343 11 12 11zm0 2c-2.667 0-8 1.337-8 4v2h16v-2c0-2.663-5.333-4-8-4zm7-4V6m0 0V3m0 3h3m-3 0h-3" />
+      </svg>
+    ),
+  },
+  {
+    href: '/admin/audit-logs',
+    label: 'Audit Logs',
+    permission: ADMIN_PERMISSIONS.VIEW_AUDIT_LOGS,
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M9 12h6m-6 4h6M8 4h8l3 3v13a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2h1zm8 0v4h4" />
+      </svg>
+    ),
+  },
 ]
 
-function navByRole(role: string): NavItem[] {
-  if (role === 'admin')  return [...adminNav, profileNavItem]
-  if (role === 'driver') return [...driverNav, profileNavItem]
+function navByRole(user: User): NavItem[] {
+  if (user.role === 'admin') {
+    return [
+      ...adminNav.filter((item) => !item.permission || adminCan(user, item.permission)),
+      profileNavItem,
+    ]
+  }
+  if (user.role === 'driver') return [...driverNav, profileNavItem]
   return [...customerNav, profileNavItem]
 }
 
@@ -211,7 +260,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   if (!user) return null
 
-  const nav = navByRole(user.role)
+  const nav = navByRole(user)
 
   const sidebarContent = (
     <aside className="flex flex-col w-64 h-full bg-white/95 border-r border-water-100 backdrop-blur">
@@ -233,7 +282,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       {/* User info */}
       <div className="px-5 py-4 border-b border-water-100">
         <p className="text-sm font-semibold text-navy-950 truncate">{user.name}</p>
-        <p className="text-xs font-medium text-water-700 capitalize">{user.role}</p>
+        <p className="text-xs font-medium text-water-700 capitalize">
+          {user.role === 'admin' && user.admin_type ? user.admin_type : user.role}
+        </p>
       </div>
 
       {/* Navigation */}

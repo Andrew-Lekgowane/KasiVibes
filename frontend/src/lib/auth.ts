@@ -1,4 +1,5 @@
 import type { User, UserRole } from './types'
+import { ADMIN_PERMISSIONS, adminCan } from './permissions'
 
 const TOKEN_KEY = 'auth_token' as const
 const USER_KEY  = 'auth_user'  as const
@@ -41,6 +42,27 @@ const ROLE_ROUTES: Record<UserRole, string> = {
   customer: '/customer/dashboard',
 }
 
-export function redirectByRole(role: UserRole): string {
+const ADMIN_PERMISSION_ROUTES: Array<{ permission: string; href: string }> = [
+  { permission: ADMIN_PERMISSIONS.VIEW_DASHBOARD, href: '/admin/dashboard' },
+  { permission: ADMIN_PERMISSIONS.VIEW_USERS, href: '/admin/users' },
+  { permission: ADMIN_PERMISSIONS.VIEW_ORDERS, href: '/admin/orders' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_DRIVERS, href: '/admin/drivers' },
+  { permission: ADMIN_PERMISSIONS.VIEW_FEES, href: '/admin/fees' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_PAYMENTS, href: '/admin/payments' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_SETTINGS, href: '/admin/pricing' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_FEEDBACK, href: '/admin/feedback' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_SUPPORT, href: '/admin/support' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_ADMINS, href: '/admin/access' },
+  { permission: ADMIN_PERMISSIONS.VIEW_AUDIT_LOGS, href: '/admin/audit-logs' },
+]
+
+export function redirectByRole(userOrRole: UserRole | User): string {
+  const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role
+
+  if (typeof userOrRole !== 'string' && role === 'admin') {
+    return ADMIN_PERMISSION_ROUTES.find((route) => adminCan(userOrRole, route.permission))?.href
+      ?? ROLE_ROUTES.admin
+  }
+
   return ROLE_ROUTES[role] ?? '/login'
 }

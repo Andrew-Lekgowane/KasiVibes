@@ -97,6 +97,9 @@ export interface User {
   email: string
   phone: string
   role: UserRole
+  admin_type?: string | null
+  admin_type_id?: number | null
+  permissions?: string[]
   driver_profile?: DriverProfile
   default_location_name?: string | null
   default_latitude?: number | null
@@ -234,6 +237,46 @@ export interface AdminStats {
 
 export interface MessageResponse {
   message: string
+}
+
+// ─── Admin access control ────────────────────────────────────────────────────
+
+export interface AdminPermission {
+  name: string
+  label: string
+  group: string
+}
+
+export interface AdminType {
+  id: number
+  name: string
+  permissions: string[]
+  permissions_count: number
+  is_super: boolean
+  is_locked: boolean
+  admins_count: number
+}
+
+export interface AdminAccessSnapshot {
+  permissions: AdminPermission[]
+  admin_types: AdminType[]
+  admins: User[]
+}
+
+export interface AuditLog {
+  readonly id: number
+  actor_id: number | null
+  actor_name: string | null
+  actor_email: string | null
+  actor_admin_type: string | null
+  action: string
+  target_type: string | null
+  target_id: number | null
+  target_label: string | null
+  description: string
+  metadata: Record<string, unknown> | null
+  readonly created_at: string
+  readonly updated_at: string
 }
 
 // ─── Feedback ─────────────────────────────────────────────────────────────────

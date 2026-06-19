@@ -62,4 +62,27 @@
     background: linear-gradient(100deg, #07359a, #0a4ad8);
     transform: rotate(-1.5deg);
   }
+
+  .order-water-attention {
+    animation: order-water-pulse 4.2s ease-in-out infinite;
+    transform-origin: center;
+  }
+
+  .order-water-attention:hover {
+    animation-play-state: paused;
+    transform: scale(1.04);
+    box-shadow: 0 16px 34px rgba(7, 53, 154, 0.22);
+  }
+}
+
+@keyframes order-water-pulse {
+  0%,
+  72%,
+  100% {
+    transform: scale(1);
+  }
+
+  84% {
+    transform: scale(1.05);
+  }
 }
