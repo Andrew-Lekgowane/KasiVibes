@@ -6,6 +6,7 @@ use App\Models\DriverProfile;
 use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AuthService
@@ -180,6 +181,8 @@ class AuthService
      */
     public function formatUser(User $user): array
     {
+        $user->loadMissing(['driverProfile', 'roles.permissions']);
+
         $data = [
             'id'                  => $user->id,
             'name'                => $user->name,
@@ -196,7 +199,27 @@ class AuthService
             $data['driver_profile'] = $user->driverProfile;
         }
 
+        if ($user->isAdmin()) {
+            $data['admin_type'] = $user->admin_type;
+            $data['permissions'] = $this->adminPermissionNames($user);
+        }
+
         return $data;
+    }
+
+    /**
+     * @return string[]
+     */
+    private function adminPermissionNames(User $user): array
+    {
+        if (!Schema::hasTable('permissions') || !Schema::hasTable('roles')) {
+            return [];
+        }
+
+        return $user->getAllPermissions()
+            ->pluck('name')
+            ->values()
+            ->all();
     }
 
     private function generatedEmailForPhone(string $role, string $phone): string

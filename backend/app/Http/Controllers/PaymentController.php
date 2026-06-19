@@ -9,6 +9,7 @@ use App\Http\Requests\StoreDriverPaymentRequest;
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\AuditLogService;
 use App\Services\DriverPolicyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class PaymentController extends Controller
 {
     public function __construct(
         private readonly DriverPolicyService $driverPolicy,
+        private readonly AuditLogService $auditLog,
     ) {}
 
     // ─── Driver ───────────────────────────────────────────────────────────────
@@ -485,9 +487,29 @@ class PaymentController extends Controller
             }
         });
 
+        $freshPayment = $payment->fresh('driver');
+        $paymentLabel = $freshPayment->payment_method === 'manual'
+            ? 'EFT Payment #' . $freshPayment->id
+            : 'Payment #' . $freshPayment->id;
+
+        $this->auditLog->record(
+            $request->user(),
+            'payment.approved',
+            $this->auditLog->actorLabel($request->user()) . ' approved ' . $paymentLabel,
+            $freshPayment,
+            $paymentLabel,
+            [
+                'payment_id' => $freshPayment->id,
+                'payment_method' => $freshPayment->payment_method,
+                'amount' => $freshPayment->amount,
+                'driver_id' => $freshPayment->driver_id,
+                'driver_name' => $freshPayment->driver?->name,
+            ],
+        );
+
         return response()->json([
             'message' => 'Payment confirmed.',
-            'payment' => $payment->fresh('driver'),
+            'payment' => $freshPayment,
         ]);
     }
 

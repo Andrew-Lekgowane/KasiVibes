@@ -1,5 +1,5 @@
 <?php
 
 return [
-    // Register app providers here if/when needed.
+    App\Providers\AppServiceProvider::class,
 ];

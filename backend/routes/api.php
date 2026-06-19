@@ -2,12 +2,15 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AdminAccessController;
+use App\Http\Controllers\AdminAuditLogController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\DriverController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\SupportController;
+use App\Support\AdminPermissions;
 
 /*
 |--------------------------------------------------------------------------
@@ -81,53 +84,97 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ─── Admin ──────────────────────────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->group(function () {
-        Route::get('/stats',                        [AdminController::class, 'stats']);
+        Route::get('/stats',                        [AdminController::class, 'stats'])
+            ->middleware('can:' . AdminPermissions::VIEW_DASHBOARD);
+
+        Route::get('/audit-logs',                   [AdminAuditLogController::class, 'index'])
+            ->middleware('can:' . AdminPermissions::VIEW_AUDIT_LOGS);
+
+        // Admin access control
+        Route::middleware('can:' . AdminPermissions::MANAGE_ADMINS)->group(function () {
+            Route::get('/access',                           [AdminAccessController::class, 'snapshot']);
+            Route::post('/access/admins',                   [AdminAccessController::class, 'storeAdmin']);
+            Route::patch('/access/admins/{user}/type',      [AdminAccessController::class, 'updateAdminType']);
+            Route::post('/access/types',                    [AdminAccessController::class, 'storeType']);
+            Route::patch('/access/types/{adminType}',       [AdminAccessController::class, 'updateType']);
+            Route::delete('/access/types/{adminType}',      [AdminAccessController::class, 'destroyType']);
+        });
 
         // Users
-        Route::get('/users',                        [AdminController::class, 'users']);
-        Route::post('/users',                       [AdminController::class, 'createUser']);
-        Route::get('/users/{user}',                 [AdminController::class, 'showUser']);
-        Route::patch('/users/{user}',               [AdminController::class, 'updateUser']);
-        Route::delete('/users/{user}',              [AdminController::class, 'deleteUser']);
+        Route::get('/users',                        [AdminController::class, 'users'])
+            ->middleware('can:' . AdminPermissions::VIEW_USERS);
+        Route::post('/users',                       [AdminController::class, 'createUser'])
+            ->middleware('can:' . AdminPermissions::MANAGE_USERS);
+        Route::get('/users/{user}',                 [AdminController::class, 'showUser'])
+            ->middleware('can:' . AdminPermissions::VIEW_USERS);
+        Route::patch('/users/{user}',               [AdminController::class, 'updateUser'])
+            ->middleware('can:' . AdminPermissions::MANAGE_USERS);
+        Route::delete('/users/{user}',              [AdminController::class, 'deleteUser'])
+            ->middleware('can:' . AdminPermissions::MANAGE_USERS);
 
         // Orders
-        Route::get('/orders',                       [AdminController::class, 'orders']);
-        Route::get('/orders/{order}',               [AdminController::class, 'showOrder']);
-        Route::patch('/orders/{order}/status',      [AdminController::class, 'updateOrderStatus']);
-        Route::post('/orders/{order}/assign',       [AdminController::class, 'assignDriver']);
+        Route::get('/orders',                       [AdminController::class, 'orders'])
+            ->middleware('can:' . AdminPermissions::VIEW_ORDERS);
+        Route::get('/orders/{order}',               [AdminController::class, 'showOrder'])
+            ->middleware('can:' . AdminPermissions::VIEW_ORDERS);
+        Route::patch('/orders/{order}/status',      [AdminController::class, 'updateOrderStatus'])
+            ->middleware('can:' . AdminPermissions::MANAGE_ORDERS);
+        Route::post('/orders/{order}/assign',       [AdminController::class, 'assignDriver'])
+            ->middleware('can:' . AdminPermissions::MANAGE_ORDERS);
 
         // Drivers
-        Route::get('/drivers/pending',              [AdminController::class, 'pendingDrivers']);
-        Route::get('/drivers/approved',             [AdminController::class, 'approvedDrivers']);
-        Route::patch('/drivers/{user}/approve',     [AdminController::class, 'approveDriver']);
-        Route::patch('/drivers/{user}/reject',      [AdminController::class, 'rejectDriver']);
+        Route::get('/drivers/pending',              [AdminController::class, 'pendingDrivers'])
+            ->middleware('can:' . AdminPermissions::MANAGE_DRIVERS);
+        Route::get('/drivers/approved',             [AdminController::class, 'approvedDrivers'])
+            ->middleware('can:' . AdminPermissions::MANAGE_DRIVERS);
+        Route::patch('/drivers/{user}/approve',     [AdminController::class, 'approveDriver'])
+            ->middleware('can:' . AdminPermissions::MANAGE_DRIVERS);
+        Route::patch('/drivers/{user}/reject',      [AdminController::class, 'rejectDriver'])
+            ->middleware('can:' . AdminPermissions::MANAGE_DRIVERS);
 
         // Driver commission totals (per-driver custom fees removed — pricing is global)
-        Route::get('/drivers/fees',                 [AdminController::class, 'driverFees']);
+        Route::get('/drivers/fees',                 [AdminController::class, 'driverFees'])
+            ->middleware('can:' . AdminPermissions::VIEW_FEES);
 
         // Platform settings (global delivery prices + commission percent)
-        Route::get('/settings',                     [AdminController::class, 'getSettings']);
-        Route::patch('/settings',                   [AdminController::class, 'updateSettings']);
+        Route::get('/settings',                     [AdminController::class, 'getSettings'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SETTINGS);
+        Route::patch('/settings',                   [AdminController::class, 'updateSettings'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SETTINGS);
 
         // Feedback inbox
-        Route::get('/feedback',                     [FeedbackController::class, 'index']);
-        Route::get('/feedback/unread-count',        [FeedbackController::class, 'unreadCount']);
-        Route::patch('/feedback/{feedback}/read',   [FeedbackController::class, 'markRead']);
-        Route::delete('/feedback/{feedback}',       [FeedbackController::class, 'destroy']);
+        Route::get('/feedback',                     [FeedbackController::class, 'index'])
+            ->middleware('can:' . AdminPermissions::MANAGE_FEEDBACK);
+        Route::get('/feedback/unread-count',        [FeedbackController::class, 'unreadCount'])
+            ->middleware('can:' . AdminPermissions::MANAGE_FEEDBACK);
+        Route::patch('/feedback/{feedback}/read',   [FeedbackController::class, 'markRead'])
+            ->middleware('can:' . AdminPermissions::MANAGE_FEEDBACK);
+        Route::delete('/feedback/{feedback}',       [FeedbackController::class, 'destroy'])
+            ->middleware('can:' . AdminPermissions::MANAGE_FEEDBACK);
 
         // Support tickets inbox
-        Route::get('/support',                          [SupportController::class, 'index']);
+        Route::get('/support',                          [SupportController::class, 'index'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SUPPORT);
 
         // Driver payment submissions
-        Route::get('/payments',                         [PaymentController::class, 'index']);
-        Route::get('/payments/pending-count',           [PaymentController::class, 'pendingCount']);
-        Route::patch('/payments/{payment}/confirm',     [PaymentController::class, 'confirm']);
-        Route::patch('/payments/{payment}/reject',      [PaymentController::class, 'reject']);
-        Route::delete('/payments/{payment}',            [PaymentController::class, 'destroy']);
+        Route::get('/payments',                         [PaymentController::class, 'index'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PAYMENTS);
+        Route::get('/payments/pending-count',           [PaymentController::class, 'pendingCount'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PAYMENTS);
+        Route::patch('/payments/{payment}/confirm',     [PaymentController::class, 'confirm'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PAYMENTS);
+        Route::patch('/payments/{payment}/reject',      [PaymentController::class, 'reject'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PAYMENTS);
+        Route::delete('/payments/{payment}',            [PaymentController::class, 'destroy'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PAYMENTS);
 
-        Route::get('/support/open-count',               [SupportController::class, 'openCount']);
-        Route::post('/support/{ticket}/reply',          [SupportController::class, 'reply']);
-        Route::patch('/support/{ticket}/status',        [SupportController::class, 'updateStatus']);
-        Route::delete('/support/{ticket}',              [SupportController::class, 'destroy']);
+        Route::get('/support/open-count',               [SupportController::class, 'openCount'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SUPPORT);
+        Route::post('/support/{ticket}/reply',          [SupportController::class, 'reply'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SUPPORT);
+        Route::patch('/support/{ticket}/status',        [SupportController::class, 'updateStatus'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SUPPORT);
+        Route::delete('/support/{ticket}',              [SupportController::class, 'destroy'])
+            ->middleware('can:' . AdminPermissions::MANAGE_SUPPORT);
     });
 });

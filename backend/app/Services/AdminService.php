@@ -63,7 +63,7 @@ class AdminService
         $search = $filters['search'] ?? '';
         $page   = (int) ($filters['page']   ?? 1);
 
-        return User::with('driverProfile')
+        return User::with(['driverProfile', 'roles'])
             ->when($role,   fn($q) => $q->where('role', $role))
             ->when($search, fn($q) => $q->where(function ($q) use ($search) {
                 $q->where('name',  'like', "%{$search}%")

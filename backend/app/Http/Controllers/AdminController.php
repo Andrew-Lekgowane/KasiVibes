@@ -10,13 +10,17 @@ use App\Http\Requests\UpdateUserRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AdminService;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class AdminController extends Controller
 {
-    public function __construct(private readonly AdminService $adminService) {}
+    public function __construct(
+        private readonly AdminService $adminService,
+        private readonly AuditLogService $auditLog,
+    ) {}
 
     public function stats(): JsonResponse
     {
@@ -59,10 +63,21 @@ class AdminController extends Controller
         return response()->json($drivers);
     }
 
-    public function approveDriver(User $user): JsonResponse
+    public function approveDriver(Request $request, User $user): JsonResponse
     {
         try {
             $this->adminService->approveDriver($user);
+            $this->auditLog->record(
+                $request->user(),
+                'driver.approved',
+                $this->auditLog->actorLabel($request->user()) . ' approved Driver #' . $user->id,
+                $user,
+                'Driver #' . $user->id,
+                [
+                    'driver_id' => $user->id,
+                    'driver_name' => $user->name,
+                ],
+            );
 
             return response()->json(['message' => 'Driver approved successfully.']);
         } catch (ValidationException $e) {
