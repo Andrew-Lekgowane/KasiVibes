@@ -3,6 +3,8 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,9 +21,16 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Pure token-based API — exclude all API routes from CSRF
         $middleware->validateCsrfTokens(except: ['api/*']);
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Return JSON errors for API requests
-        $exceptions->shouldRenderJsonWhen(fn($request) => $request->is('api/*'));
+        $exceptions->shouldRenderJsonWhen(fn ($request) => $request->is('api/*'));
+
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+        });
     })
     ->create();
