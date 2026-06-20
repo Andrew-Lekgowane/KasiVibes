@@ -22,10 +22,79 @@ function fmt(n: number) {
 }
 
 function getProofUrl(payment: DriverPayment): string | null {
-  if (payment.proof_file_url) return payment.proof_file_url
-  if (!payment.proof_file) return null
+  const apiBase = API_URL.replace(/\/+$/, '')
 
-  return `${API_URL}/storage/${payment.proof_file}`
+  if (payment.proof_file) {
+    const proofPath = payment.proof_file.replace(/^\/+/, '').replace(/^storage\//, '')
+    return apiBase ? `${apiBase}/storage/${proofPath}` : `/storage/${proofPath}`
+  }
+
+  if (payment.proof_file_url) {
+    if (!apiBase) return payment.proof_file_url
+
+    try {
+      const proofUrl = new URL(payment.proof_file_url)
+      const storageIndex = proofUrl.pathname.indexOf('/storage/')
+
+      if (storageIndex >= 0) {
+        return `${apiBase}${proofUrl.pathname.slice(storageIndex)}${proofUrl.search}`
+      }
+    } catch {
+      // Keep the API-provided value if it is not a standard absolute URL.
+    }
+
+    return payment.proof_file_url
+  }
+
+  return null
+}
+
+function ProofPreview({
+  proofUrl,
+  proofType,
+}: {
+  proofUrl: string
+  proofType: string | null
+}) {
+  const isPdfProof = proofType === 'pdf'
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
+        <p className="text-xs font-semibold text-gray-600">
+          {isPdfProof ? 'PDF proof' : 'Image proof'}
+        </p>
+        <a
+          href={proofUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs font-medium text-water-500 hover:underline"
+        >
+          Open in new tab
+        </a>
+      </div>
+      {isPdfProof ? (
+        <object
+          data={proofUrl}
+          type="application/pdf"
+          className="h-[420px] w-full bg-gray-50"
+          aria-label="Payment proof PDF"
+        >
+          <div className="flex h-32 items-center justify-center px-4 text-center text-sm text-gray-500">
+            PDF preview is unavailable in this browser. Use the link above to open the proof.
+          </div>
+        </object>
+      ) : (
+        <div className="max-h-[420px] overflow-auto bg-gray-50 p-2">
+          <img
+            src={proofUrl}
+            alt="Payment proof"
+            className="mx-auto max-h-[390px] max-w-full rounded object-contain"
+          />
+        </div>
+      )}
+    </div>
+  )
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -41,6 +110,55 @@ const STATUS_BADGE: Record<PaymentStatus, { color: 'yellow' | 'green' | 'red'; l
   pending:   { color: 'yellow', label: 'Pending'   },
   confirmed: { color: 'green',  label: 'Confirmed' },
   rejected:  { color: 'red',    label: 'Rejected'  },
+}
+
+// ─── Proof Preview Modal ─────────────────────────────────────────────────────
+
+function ProofPreviewModal({
+  payment,
+  onClose,
+}: {
+  payment: DriverPayment
+  onClose: () => void
+}) {
+  const proofUrl = getProofUrl(payment)
+
+  return (
+    <Modal open onClose={onClose} title="Payment Proof" maxWidth="lg">
+      <div className="space-y-4">
+        <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-gray-800">{fmt(payment.amount)}</p>
+              {payment.driver && (
+                <p className="text-xs text-gray-500">{payment.driver.name}</p>
+              )}
+            </div>
+            <Badge color={STATUS_BADGE[payment.status].color}>
+              {STATUS_BADGE[payment.status].label}
+            </Badge>
+          </div>
+          {payment.driver_note && (
+            <p className="mt-2 text-xs italic text-gray-500">"{payment.driver_note}"</p>
+          )}
+        </div>
+
+        {proofUrl ? (
+          <ProofPreview proofUrl={proofUrl} proofType={payment.proof_file_type} />
+        ) : (
+          <EmptyState
+            emoji="📎"
+            title="No proof file"
+            description="This payment submission does not include an uploaded proof file."
+          />
+        )}
+
+        <Button className="w-full" variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </Modal>
+  )
 }
 
 // ─── Review Modal ─────────────────────────────────────────────────────────────
@@ -71,7 +189,6 @@ function ReviewModal({
   const [note,   setNote]   = useState(initialNote)
   const [saving, setSaving] = useState(false)
   const proofUrl = getProofUrl(payment)
-  const isPdfProof = payment.proof_file_type === 'pdf'
 
   async function handleSave() {
     if (mode === 'reject' && note.trim().length < 5) {
@@ -126,43 +243,7 @@ function ReviewModal({
           )}
         </div>
 
-        {proofUrl && (
-          <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-            <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
-              <p className="text-xs font-semibold text-gray-600">
-                {isPdfProof ? 'PDF proof' : 'Image proof'}
-              </p>
-              <a
-                href={proofUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-medium text-water-500 hover:underline"
-              >
-                Open in new tab
-              </a>
-            </div>
-            {isPdfProof ? (
-              <object
-                data={proofUrl}
-                type="application/pdf"
-                className="h-[420px] w-full bg-gray-50"
-                aria-label="Payment proof PDF"
-              >
-                <div className="flex h-32 items-center justify-center px-4 text-center text-sm text-gray-500">
-                  PDF preview is unavailable in this browser. Use the link above to open the proof.
-                </div>
-              </object>
-            ) : (
-              <div className="max-h-[420px] overflow-auto bg-gray-50 p-2">
-                <img
-                  src={proofUrl}
-                  alt="Payment proof"
-                  className="mx-auto max-h-[390px] max-w-full rounded object-contain"
-                />
-              </div>
-            )}
-          </div>
-        )}
+        {proofUrl && <ProofPreview proofUrl={proofUrl} proofType={payment.proof_file_type} />}
 
         {/* Note */}
         <div>
@@ -204,10 +285,12 @@ function ReviewModal({
 
 function PaymentRow({
   payment,
+  onViewProof,
   onReview,
   onDelete,
 }: {
   payment: DriverPayment
+  onViewProof: () => void
   onReview: (mode: 'confirm' | 'reject') => void
   onDelete: () => void
 }) {
@@ -245,17 +328,16 @@ function PaymentRow({
       <div className="flex items-center gap-3 mb-2">
         <span className="text-lg font-bold text-gray-900">{fmt(payment.amount)}</span>
         {proofUrl && (
-          <a
-            href={proofUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={onViewProof}
             className="inline-flex items-center gap-1 text-xs text-water-500 hover:underline whitespace-nowrap"
           >
             <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
             </svg>
             {payment.proof_file_type === 'pdf' ? 'View PDF' : 'View proof'}
-          </a>
+          </button>
         )}
       </div>
 
@@ -300,6 +382,7 @@ export default function AdminPaymentsPage(): React.JSX.Element {
   const [page,         setPage]         = useState(1)
   const [pendingCount, setPendingCount] = useState(0)
   const [reviewing,    setReviewing]    = useState<{ payment: DriverPayment; mode: 'confirm' | 'reject' } | null>(null)
+  const [viewingProof, setViewingProof] = useState<DriverPayment | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -368,6 +451,7 @@ export default function AdminPaymentsPage(): React.JSX.Element {
                 <PaymentRow
                   key={p.id}
                   payment={p}
+                  onViewProof={() => setViewingProof(p)}
                   onReview={(mode) => setReviewing({ payment: p, mode })}
                   onDelete={() => handleDelete(p.id)}
                 />
@@ -394,6 +478,13 @@ export default function AdminPaymentsPage(): React.JSX.Element {
           mode={reviewing.mode}
           onClose={() => setReviewing(null)}
           onDone={() => { setReviewing(null); void load() }}
+        />
+      )}
+
+      {viewingProof && (
+        <ProofPreviewModal
+          payment={viewingProof}
+          onClose={() => setViewingProof(null)}
         />
       )}
     </DashboardLayout>
