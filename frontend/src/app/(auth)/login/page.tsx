@@ -37,7 +37,7 @@ export default function LoginPage() {
         </p>
         <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Sign in to WaterDrops</h2>
         <p className="mt-1.5 text-sm leading-5 text-gray-500">
-          Sign in with your cell number.
+          Customers and drivers use a cell number. Admins can use email.
         </p>
       </div>
 
@@ -49,12 +49,12 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <Input
-          label="Cell number"
+          label="Cell number or admin email"
           type="text"
           autoComplete="username"
           value={form.identifier}
           onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-          placeholder="071 234 5678"
+          placeholder="071 234 5678 or admin@email.com"
           required
         />
         <Input
@@ -65,6 +65,11 @@ export default function LoginPage() {
           onChange={(e) => setForm({ ...form, password: e.target.value })}
           required
         />
+        <div className="flex justify-end">
+          <Link href="/forgot-password" className="text-sm font-semibold text-water-700 hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <Button type="submit" loading={loading} className="w-full" size="lg">
           Sign In
         </Button>

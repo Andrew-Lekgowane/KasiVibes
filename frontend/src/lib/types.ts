@@ -182,6 +182,22 @@ export interface LoginPayload {
   password: string
 }
 
+export interface ForgotPasswordPayload {
+  identifier: string
+}
+
+export interface ForgotPasswordResponse {
+  message: string
+  reset_url?: string
+}
+
+export interface ResetPasswordPayload {
+  identifier: string
+  token: string
+  password: string
+  password_confirmation: string
+}
+
 export interface UpdateProfilePayload {
   name: string
   email?: string

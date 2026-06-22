@@ -12,6 +12,8 @@ import type {
   DriverPaymentStats,
   Feedback,
   FeedbackType,
+  ForgotPasswordPayload,
+  ForgotPasswordResponse,
   LoginPayload,
   MessageResponse,
   Order,
@@ -23,6 +25,7 @@ import type {
   PlatformSettings,
   PublicPricing,
   RegisterPayload,
+  ResetPasswordPayload,
   SupportPriority,
   SupportTicket,
   UpdateOrderStatusPayload,
@@ -73,6 +76,12 @@ export const authApi = {
 
   login: (data: LoginPayload): Promise<AuthResponse> =>
     api.post<AuthResponse>('/auth/login', data).then((r) => r.data),
+
+  forgotPassword: (data: ForgotPasswordPayload): Promise<ForgotPasswordResponse> =>
+    api.post<ForgotPasswordResponse>('/auth/forgot-password', data).then((r) => r.data),
+
+  resetPassword: (data: ResetPasswordPayload): Promise<MessageResponse> =>
+    api.post<MessageResponse>('/auth/reset-password', data).then((r) => r.data),
 
   logout: (): Promise<MessageResponse> =>
     api.post<MessageResponse>('/auth/logout').then((r) => r.data),
