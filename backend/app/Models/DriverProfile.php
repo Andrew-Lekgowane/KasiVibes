@@ -11,6 +11,7 @@ class DriverProfile extends Model
 
     protected $fillable = [
         'user_id',
+        'driver_number',
         'vehicle_plate',
         'vehicle_capacity_liters',
         'is_approved',

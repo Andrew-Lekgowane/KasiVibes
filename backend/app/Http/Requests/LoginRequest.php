@@ -47,7 +47,7 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'identifier.required' => 'Cell number or admin email is required.',
+            'identifier.required' => 'Cell number is required.',
         ];
     }
 }

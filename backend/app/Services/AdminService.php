@@ -69,6 +69,14 @@ class AdminService
                 $q->where('name',  'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
                   ->orWhere('phone', 'like', "%{$search}%");
+
+                if (Schema::hasColumn('users', 'customer_number')) {
+                    $q->orWhere('customer_number', 'like', "%{$search}%");
+                }
+
+                if (Schema::hasColumn('driver_profiles', 'driver_number')) {
+                    $q->orWhereHas('driverProfile', fn ($profile) => $profile->where('driver_number', 'like', "%{$search}%"));
+                }
             }))
             ->orderBy('created_at', 'desc')
             ->paginate(6, ['*'], 'page', $page);
@@ -115,13 +123,21 @@ class AdminService
                 : null,
         ]);
 
+        $this->ensureCustomerNumber($user);
+
         if ($user->isDriver()) {
-            DriverProfile::create([
+            $driverProfile = [
                 'user_id' => $user->id,
                 'vehicle_plate' => $data['vehicle_plate'],
                 'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
                 'is_approved' => (bool) ($data['is_approved'] ?? true),
-            ]);
+            ];
+
+            if (Schema::hasColumn('driver_profiles', 'driver_number')) {
+                $driverProfile['driver_number'] = $this->driverNumberFor($user);
+            }
+
+            DriverProfile::create($driverProfile);
         }
 
         return $user->fresh('driverProfile');
@@ -546,5 +562,26 @@ class AdminService
         return $fallbackQuery
             ->get(['id', 'phone'])
             ->contains(fn (User $user): bool => PhoneNumber::normalize($user->phone) === $phone);
+    }
+
+    private function ensureCustomerNumber(User $user): void
+    {
+        if (!$user->isCustomer() || !Schema::hasColumn('users', 'customer_number') || $user->customer_number) {
+            return;
+        }
+
+        $user->forceFill([
+            'customer_number' => $this->customerNumberFor($user),
+        ])->save();
+    }
+
+    private function customerNumberFor(User $user): string
+    {
+        return sprintf('WD-C-%06d', $user->id);
+    }
+
+    private function driverNumberFor(User $user): string
+    {
+        return sprintf('WD-D-%06d', $user->id);
     }
 }

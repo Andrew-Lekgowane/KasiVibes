@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Http\Requests\RecoveryAccountRequest;
+use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\UpdateCustomerLocationsRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Services\AuthService;
@@ -39,6 +42,48 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Invalid credentials.',
                 'errors'  => $e->errors(),
+            ], 422);
+        }
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        try {
+            return response()->json(
+                $this->authService->requestPasswordReset($request->validated())
+            );
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        }
+    }
+
+    public function recoveryAccount(RecoveryAccountRequest $request): JsonResponse
+    {
+        try {
+            return response()->json(
+                $this->authService->passwordRecoveryAccount($request->validated('identifier'))
+            );
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        }
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        try {
+            return response()->json(
+                $this->authService->resetPassword($request->validated())
+            );
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
             ], 422);
         }
     }

@@ -21,8 +21,12 @@ use App\Support\AdminPermissions;
 // Public routes
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login',    [AuthController::class, 'login']);
+Route::post('/auth/recovery-account', [AuthController::class, 'recoveryAccount']);
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/payments/payfast/notify', [PaymentController::class, 'payfastNotify']);
 Route::post('/orders/payfast/notify', [OrderController::class, 'payfastNotify']);
+Route::get('/pricing', [OrderController::class, 'pricing']);
 
 Route::get('/ping', function () {
     return response()->json([
@@ -45,10 +49,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // ─── Support tickets (any authenticated role) ────────────────────────────
     Route::post('/support',      [SupportController::class, 'store']);
     Route::get('/support/my',    [SupportController::class, 'myTickets']);
-
-    // ─── Global pricing (any authenticated role) ────────────────────────────
-    // Customer sees what they'll pay; driver sees the same prices for context.
-    Route::get('/pricing', [OrderController::class, 'pricing']);
 
     // ─── Customer ───────────────────────────────────────────────────────────
     Route::middleware('role:customer')->group(function () {

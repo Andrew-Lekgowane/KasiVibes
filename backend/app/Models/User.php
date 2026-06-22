@@ -26,6 +26,7 @@ class User extends Authenticatable
         'phone',
         'default_location_name',
         'role',
+        'customer_number',
         'default_latitude',
         'default_longitude',
         'saved_locations',
