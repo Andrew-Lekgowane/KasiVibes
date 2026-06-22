@@ -37,7 +37,7 @@ export default function LoginPage() {
         </p>
         <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Sign in to WaterDrops</h2>
         <p className="mt-1.5 text-sm leading-5 text-gray-500">
-          Customers and drivers use a cell number. Admins can use email.
+          Sign in with your registered cell number.
         </p>
       </div>
 
@@ -49,12 +49,12 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <Input
-          label="Cell number or admin email"
+          label="Cell number"
           type="text"
           autoComplete="username"
           value={form.identifier}
           onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-          placeholder="071 234 5678 or admin@email.com"
+          placeholder="071 234 5678"
           required
         />
         <Input

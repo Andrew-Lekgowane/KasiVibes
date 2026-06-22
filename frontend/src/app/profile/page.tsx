@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
+import { Copy } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -72,6 +73,15 @@ export default function ProfilePage(): React.JSX.Element {
     setErrors((prev) => ({ ...prev, [field]: '' }))
   }
 
+  async function copyDriverNumber(driverNumber: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(driverNumber)
+      toast.success('Driver number copied.')
+    } catch {
+      toast.error('Could not copy driver number.')
+    }
+  }
+
   function validate(): boolean {
     if (!user) return false
 
@@ -138,6 +148,16 @@ export default function ProfilePage(): React.JSX.Element {
                 <p className="text-sm text-gray-500">
                   {user.role === 'admin' ? user.email : user.phone || 'No cell number saved'}
                 </p>
+                {user.role === 'customer' && user.customer_number && (
+                  <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-water-700">
+                    Customer No. {user.customer_number}
+                  </p>
+                )}
+                {user.role === 'driver' && user.driver_profile?.driver_number && (
+                  <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-water-700">
+                    Driver No. {user.driver_profile.driver_number}
+                  </p>
+                )}
               </div>
             </div>
             <Badge color={roleBadgeColor[user.role]}>{user.role}</Badge>
@@ -184,14 +204,24 @@ export default function ProfilePage(): React.JSX.Element {
             </div>
 
             {user.role === 'customer' && (
-              <Input
-                label="Place / Area Name"
-                value={form.default_location_name}
-                error={errors.default_location_name}
-                onChange={(e) => set('default_location_name', e.target.value)}
-                placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
-                required
-              />
+              <div className="space-y-4">
+                {user.customer_number && (
+                  <Input
+                    label="Customer Number"
+                    value={user.customer_number}
+                    helperText="Use this number if you need to recover your account."
+                    readOnly
+                  />
+                )}
+                <Input
+                  label="Place / Area Name"
+                  value={form.default_location_name}
+                  error={errors.default_location_name}
+                  onChange={(e) => set('default_location_name', e.target.value)}
+                  placeholder="e.g. Praktiseer, Alverton, Ga-Motodi"
+                  required
+                />
+              </div>
             )}
 
             {user.role === 'driver' && (
@@ -204,6 +234,25 @@ export default function ProfilePage(): React.JSX.Element {
                     </Badge>
                   )}
                 </div>
+                {user.driver_profile?.driver_number && (
+                  <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <Input
+                      label="Driver Number"
+                      value={user.driver_profile.driver_number}
+                      helperText="Use this number with your latest order details if you need to recover your account."
+                      readOnly
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-[42px]"
+                      onClick={() => void copyDriverNumber(user.driver_profile?.driver_number ?? '')}
+                    >
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                      Copy
+                    </Button>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input
                     label="Vehicle Plate"

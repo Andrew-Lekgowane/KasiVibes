@@ -80,7 +80,7 @@ function ResetPasswordForm(): React.JSX.Element {
         </p>
         <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Choose a new password</h2>
         <p className="mt-2 text-sm leading-6 text-gray-500">
-          Use the same cell number or admin email you entered for recovery.
+          Use the same customer number or driver number you entered for recovery.
         </p>
       </div>
 
@@ -92,12 +92,12 @@ function ResetPasswordForm(): React.JSX.Element {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Cell number or admin email"
+          label="Customer or driver number"
           type="text"
           autoComplete="username"
           value={form.identifier}
           onChange={(e) => set('identifier', e.target.value)}
-          placeholder="071 234 5678 or admin@email.com"
+          placeholder="WD-C-000001 or WD-D-000001"
           required
         />
         <Input

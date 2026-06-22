@@ -10,6 +10,7 @@ export type CustomerPaymentMethod = 'pay_on_delivery' | 'payfast'
 export interface DriverProfile {
   readonly id: number
   readonly user_id: number
+  driver_number?: string | null
   vehicle_plate: string
   vehicle_capacity_liters: number
   is_approved: boolean
@@ -97,6 +98,7 @@ export interface User {
   email: string
   phone: string
   role: UserRole
+  customer_number?: string | null
   admin_type?: string | null
   admin_type_id?: number | null
   permissions?: string[]
@@ -184,6 +186,18 @@ export interface LoginPayload {
 
 export interface ForgotPasswordPayload {
   identifier: string
+  last_order_amount?: string
+  last_order_date?: string
+  last_order_liters?: string
+}
+
+export interface RecoveryAccountPayload {
+  identifier: string
+}
+
+export interface RecoveryAccountResponse {
+  account_type: 'customer' | 'driver'
+  message: string
 }
 
 export interface ForgotPasswordResponse {

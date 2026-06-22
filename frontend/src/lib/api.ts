@@ -24,6 +24,8 @@ import type {
   PayfastStatus,
   PlatformSettings,
   PublicPricing,
+  RecoveryAccountPayload,
+  RecoveryAccountResponse,
   RegisterPayload,
   ResetPasswordPayload,
   SupportPriority,
@@ -79,6 +81,9 @@ export const authApi = {
 
   forgotPassword: (data: ForgotPasswordPayload): Promise<ForgotPasswordResponse> =>
     api.post<ForgotPasswordResponse>('/auth/forgot-password', data).then((r) => r.data),
+
+  recoveryAccount: (data: RecoveryAccountPayload): Promise<RecoveryAccountResponse> =>
+    api.post<RecoveryAccountResponse>('/auth/recovery-account', data).then((r) => r.data),
 
   resetPassword: (data: ResetPasswordPayload): Promise<MessageResponse> =>
     api.post<MessageResponse>('/auth/reset-password', data).then((r) => r.data),
