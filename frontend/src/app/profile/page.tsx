@@ -73,12 +73,12 @@ export default function ProfilePage(): React.JSX.Element {
     setErrors((prev) => ({ ...prev, [field]: '' }))
   }
 
-  async function copyDriverNumber(driverNumber: string): Promise<void> {
+  async function copyAccountNumber(accountNumber: string, label: 'customer' | 'driver'): Promise<void> {
     try {
-      await navigator.clipboard.writeText(driverNumber)
-      toast.success('Driver number copied.')
+      await navigator.clipboard.writeText(accountNumber)
+      toast.success(`${label === 'driver' ? 'Driver' : 'Customer'} number copied.`)
     } catch {
-      toast.error('Could not copy driver number.')
+      toast.error(`Could not copy ${label} number.`)
     }
   }
 
@@ -206,12 +206,32 @@ export default function ProfilePage(): React.JSX.Element {
             {user.role === 'customer' && (
               <div className="space-y-4">
                 {user.customer_number && (
-                  <Input
-                    label="Customer Number"
-                    value={user.customer_number}
-                    helperText="Use this number if you need to recover your account."
-                    readOnly
-                  />
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="customer_number" className="text-sm font-semibold text-navy-900">
+                      Customer Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="customer_number"
+                        value={user.customer_number}
+                        readOnly
+                        className="w-full rounded-lg border border-water-100 bg-white px-3 py-2.5 pr-24 text-sm text-navy-900 shadow-sm transition-colors focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Copy customer number"
+                        title="Copy customer number"
+                        className="absolute inset-y-1 right-1 flex items-center gap-1 rounded-md px-2.5 text-xs font-semibold text-gray-500 transition-colors hover:bg-water-50 hover:text-water-700 focus:outline-none focus:ring-2 focus:ring-water-400"
+                        onClick={() => void copyAccountNumber(user.customer_number ?? '', 'customer')}
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Use this number if you need to recover your account.
+                    </p>
+                  </div>
                 )}
                 <Input
                   label="Place / Area Name"
@@ -235,22 +255,31 @@ export default function ProfilePage(): React.JSX.Element {
                   )}
                 </div>
                 {user.driver_profile?.driver_number && (
-                  <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-                    <Input
-                      label="Driver Number"
-                      value={user.driver_profile.driver_number}
-                      helperText="Use this number with your latest order details if you need to recover your account."
-                      readOnly
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="h-[42px]"
-                      onClick={() => void copyDriverNumber(user.driver_profile?.driver_number ?? '')}
-                    >
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                      Copy
-                    </Button>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="driver_number" className="text-sm font-semibold text-navy-900">
+                      Driver Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="driver_number"
+                        value={user.driver_profile.driver_number}
+                        readOnly
+                        className="w-full rounded-lg border border-water-100 bg-white px-3 py-2.5 pr-24 text-sm text-navy-900 shadow-sm transition-colors focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Copy driver number"
+                        title="Copy driver number"
+                        className="absolute inset-y-1 right-1 flex items-center gap-1 rounded-md px-2.5 text-xs font-semibold text-gray-500 transition-colors hover:bg-water-50 hover:text-water-700 focus:outline-none focus:ring-2 focus:ring-water-400"
+                        onClick={() => void copyAccountNumber(user.driver_profile?.driver_number ?? '', 'driver')}
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Use this number with your latest order details if you need to recover your account.
+                    </p>
                   </div>
                 )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
