@@ -70,7 +70,7 @@ api.interceptors.response.use(
   }
 )
 
-const PUBLIC_PRICING_CACHE_MS = 60 * 1000
+const PUBLIC_PRICING_CACHE_MS = 5 * 60 * 1000
 
 let publicPricingCache: { data: PublicPricing; expiresAt: number } | null = null
 let publicPricingRequest: Promise<PublicPricing> | null = null

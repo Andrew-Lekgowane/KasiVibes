@@ -26,7 +26,8 @@ Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/payments/payfast/notify', [PaymentController::class, 'payfastNotify']);
 Route::post('/orders/payfast/notify', [OrderController::class, 'payfastNotify']);
-Route::get('/pricing', [OrderController::class, 'pricing']);
+Route::get('/pricing', [OrderController::class, 'pricing'])
+    ->middleware(['frontend_origin', 'throttle:public-pricing']);
 
 Route::get('/ping', function () {
     return response()->json([

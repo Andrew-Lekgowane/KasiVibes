@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class PlatformSetting extends Model
 {
+    public const PUBLIC_PRICING_CACHE_KEY = 'platform_settings.public_pricing';
+
     /** Hard fallbacks if the settings row is missing entirely. */
     public const DEFAULT_COMMISSION_PERCENT = 10.00;
     public const DEFAULT_DELIVERY_PRICES = [
@@ -95,6 +98,8 @@ class PlatformSetting extends Model
                 'delivery_prices'    => self::DEFAULT_DELIVERY_PRICES,
             ]);
         }
+
+        self::clearPublicPricingCache();
     }
 
     public static function isPayfastEnabled(): bool
@@ -124,6 +129,8 @@ class PlatformSetting extends Model
                 'commission_percent' => self::DEFAULT_COMMISSION_PERCENT,
             ]);
         }
+
+        self::clearPublicPricingCache();
     }
 
     public static function isCustomerPayfastEnabled(): bool
@@ -153,6 +160,8 @@ class PlatformSetting extends Model
                 'commission_percent' => self::DEFAULT_COMMISSION_PERCENT,
             ]);
         }
+
+        self::clearPublicPricingCache();
     }
 
     // ─── Delivery prices ─────────────────────────────────────────────────────
@@ -219,6 +228,8 @@ class PlatformSetting extends Model
                 'commission_percent' => self::DEFAULT_COMMISSION_PERCENT,
             ]);
         }
+
+        self::clearPublicPricingCache();
     }
 
     // ─── Commission helper ───────────────────────────────────────────────────
@@ -253,6 +264,13 @@ class PlatformSetting extends Model
         } else {
             static::create(['platform_fee' => $fee]);
         }
+
+        self::clearPublicPricingCache();
+    }
+
+    public static function clearPublicPricingCache(): void
+    {
+        Cache::forget(self::PUBLIC_PRICING_CACHE_KEY);
     }
 
     /**

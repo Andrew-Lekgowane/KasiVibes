@@ -13,10 +13,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(at: '*');
+
         // Register the role middleware alias
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'approved_driver' => \App\Http\Middleware\ApprovedDriverMiddleware::class,
+            'frontend_origin' => \App\Http\Middleware\EnsureFrontendOrigin::class,
         ]);
 
         // Pure token-based API — exclude all API routes from CSRF

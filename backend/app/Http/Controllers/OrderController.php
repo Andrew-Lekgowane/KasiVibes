@@ -82,7 +82,7 @@ class OrderController extends Controller
     {
         return response()
             ->json($this->orderService->getPublicPricing())
-            ->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+            ->header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     }
 
     public function initiatePayfast(Request $request, Order $order): JsonResponse

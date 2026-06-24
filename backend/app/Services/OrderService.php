@@ -8,6 +8,7 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -126,15 +127,21 @@ class OrderService
      */
     public function getPublicPricing(): array
     {
-        $settings = PlatformSetting::getSnapshot();
+        return Cache::remember(
+            PlatformSetting::PUBLIC_PRICING_CACHE_KEY,
+            now()->addMinutes(10),
+            function (): array {
+                $settings = PlatformSetting::getSnapshot();
 
-        return [
-            'prices' => $settings['delivery_prices'],
-            'tiers' => $settings['volume_tiers'],
-            'commission_percent' => $settings['commission_percent'],
-            'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
-            'customer_payfast_disabled_message' => $settings['customer_payfast_disabled_message'],
-        ];
+                return [
+                    'prices' => $settings['delivery_prices'],
+                    'tiers' => $settings['volume_tiers'],
+                    'commission_percent' => $settings['commission_percent'],
+                    'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
+                    'customer_payfast_disabled_message' => $settings['customer_payfast_disabled_message'],
+                ];
+            }
+        );
     }
 
     /**
