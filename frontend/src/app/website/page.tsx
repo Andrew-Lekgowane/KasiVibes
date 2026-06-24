@@ -54,12 +54,10 @@ export default function WebsitePage(): React.JSX.Element {
     }
 
     void loadPricing()
-    const timer = window.setInterval(loadPricing, 30000)
     window.addEventListener('focus', loadPricing)
 
     return () => {
       mounted = false
-      window.clearInterval(timer)
       window.removeEventListener('focus', loadPricing)
     }
   }, [])
