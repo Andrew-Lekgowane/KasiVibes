@@ -37,28 +37,26 @@ export default function WebsitePage(): React.JSX.Element {
   const [pricingLoading, setPricingLoading] = useState(true)
 
   useEffect(() => {
-    let mounted = true
+    let cancelled = false
 
     async function loadPricing(): Promise<void> {
       try {
         const data = await orderApi.pricing()
-        if (!mounted) return
+        if (cancelled) return
         setPricing(data)
         setPricingError('')
       } catch (error) {
-        if (!mounted) return
+        if (cancelled) return
         setPricingError(getErrorMessage(error))
       } finally {
-        if (mounted) setPricingLoading(false)
+        if (!cancelled) setPricingLoading(false)
       }
     }
 
     void loadPricing()
-    window.addEventListener('focus', loadPricing)
 
     return () => {
-      mounted = false
-      window.removeEventListener('focus', loadPricing)
+      cancelled = true
     }
   }, [])
 

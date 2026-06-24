@@ -90,8 +90,11 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
   // Fetch prices from backend on mount
   useEffect(() => {
+    let cancelled = false
+
     orderApi.pricing()
       .then((data) => {
+        if (cancelled) return
         setPricing(data)
         // Default the first tank to the first tier
         if (data.tiers.length > 0) {
@@ -104,7 +107,13 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           })
         }
       })
-      .catch((e) => setPricingError(getErrorMessage(e)))
+      .catch((e) => {
+        if (!cancelled) setPricingError(getErrorMessage(e))
+      })
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   // Build quantity options from backend tiers + prices

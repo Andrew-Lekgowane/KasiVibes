@@ -70,6 +70,43 @@ api.interceptors.response.use(
   }
 )
 
+const PUBLIC_PRICING_CACHE_MS = 60 * 1000
+
+let publicPricingCache: { data: PublicPricing; expiresAt: number } | null = null
+let publicPricingRequest: Promise<PublicPricing> | null = null
+
+function clearPublicPricingCache(): void {
+  publicPricingCache = null
+  publicPricingRequest = null
+}
+
+function getPublicPricing(force = false): Promise<PublicPricing> {
+  const now = Date.now()
+
+  if (!force && publicPricingCache && publicPricingCache.expiresAt > now) {
+    return Promise.resolve(publicPricingCache.data)
+  }
+
+  if (!force && publicPricingRequest) {
+    return publicPricingRequest
+  }
+
+  publicPricingRequest = api
+    .get<PublicPricing>('/pricing')
+    .then((r) => {
+      publicPricingCache = {
+        data: r.data,
+        expiresAt: Date.now() + PUBLIC_PRICING_CACHE_MS,
+      }
+      return r.data
+    })
+    .finally(() => {
+      publicPricingRequest = null
+    })
+
+  return publicPricingRequest
+}
+
 // ─── Auth ────────────────────────────────────────────────────────────────────
 
 export const authApi = {
@@ -108,8 +145,8 @@ export const authApi = {
 // ─── Customer — Orders ───────────────────────────────────────────────────────
 
 export const orderApi = {
-  pricing: (): Promise<PublicPricing> =>
-    api.get<PublicPricing>('/pricing').then((r) => r.data),
+  pricing: (force = false): Promise<PublicPricing> =>
+    getPublicPricing(force),
 
   create: (data: CreateOrderPayload): Promise<Order> =>
     api.post<Order>('/orders', data).then((r) => r.data),
@@ -344,7 +381,10 @@ export const adminApi = {
     customer_payfast_enabled?: boolean
     customer_payfast_disabled_message?: string
   }): Promise<PlatformSettings & { message: string; settings?: PlatformSettings }> =>
-    api.patch('/admin/settings', payload).then((r) => r.data),
+    api.patch('/admin/settings', payload).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
 
   // Support inbox
   supportTickets: (params?: { status?: string; priority?: string; page?: number }): Promise<PaginatedResponse<SupportTicket>> =>
