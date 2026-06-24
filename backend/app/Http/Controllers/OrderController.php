@@ -76,11 +76,13 @@ class OrderController extends Controller
 
     /**
      * Current global price list so the customer can see what they'd pay
-     * before placing an order. Available to any authenticated user.
+     * before placing an order. Available to any visitor.
      */
     public function pricing(): JsonResponse
     {
-        return response()->json($this->orderService->getPublicPricing());
+        return response()
+            ->json($this->orderService->getPublicPricing())
+            ->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     }
 
     public function initiatePayfast(Request $request, Order $order): JsonResponse

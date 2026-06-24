@@ -363,15 +363,7 @@ class AdminService
      */
     public function getPlatformSettings(): array
     {
-        return [
-            'delivery_prices'     => PlatformSetting::getDeliveryPrices(),
-            'volume_tiers'        => PlatformSetting::getVolumeTiers(),
-            'commission_percent'  => PlatformSetting::getCommissionPercent(),
-            'payfast_enabled'     => PlatformSetting::isPayfastEnabled(),
-            'payfast_disabled_message' => PlatformSetting::getPayfastDisabledMessage(),
-            'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
-            'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
-        ];
+        return PlatformSetting::getSnapshot();
     }
 
     /**

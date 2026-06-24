@@ -40,6 +40,37 @@ class PlatformSetting extends Model
         'customer_payfast_disabled_message' => 'string',
     ];
 
+    /**
+     * Full settings snapshot, built from one database read.
+     *
+     * @return array{
+     *   delivery_prices: array<string, float>,
+     *   volume_tiers: int[],
+     *   commission_percent: float,
+     *   payfast_enabled: bool,
+     *   payfast_disabled_message: string,
+     *   customer_payfast_enabled: bool,
+     *   customer_payfast_disabled_message: string
+     * }
+     */
+    public static function getSnapshot(): array
+    {
+        $row = static::first();
+        $prices = self::normaliseDeliveryPrices($row?->delivery_prices);
+
+        return [
+            'delivery_prices' => $prices,
+            'volume_tiers' => self::tiersFromPrices($prices),
+            'commission_percent' => (float) ($row?->commission_percent ?? self::DEFAULT_COMMISSION_PERCENT),
+            'payfast_enabled' => (bool) ($row?->payfast_enabled ?? false),
+            'payfast_disabled_message' => $row?->payfast_disabled_message
+                ?? 'Online payments are temporarily disabled for maintenance. Please use EFT or try again later.',
+            'customer_payfast_enabled' => (bool) ($row?->customer_payfast_enabled ?? false),
+            'customer_payfast_disabled_message' => $row?->customer_payfast_disabled_message
+                ?? 'Online customer payments are temporarily disabled for maintenance. Please choose pay on delivery.',
+        ];
+    }
+
     // ─── Commission percent ──────────────────────────────────────────────────
 
     /**
@@ -134,19 +165,7 @@ class PlatformSetting extends Model
      */
     public static function getDeliveryPrices(): array
     {
-        $row = static::first();
-        $raw = $row?->delivery_prices;
-
-        if (empty($raw) || !is_array($raw)) {
-            return self::DEFAULT_DELIVERY_PRICES;
-        }
-
-        // Normalise to string keys + float values
-        $out = [];
-        foreach ($raw as $k => $v) {
-            $out[(string) $k] = (float) $v;
-        }
-        return $out;
+        return self::normaliseDeliveryPrices(static::first()?->delivery_prices);
     }
 
     /**
@@ -156,11 +175,7 @@ class PlatformSetting extends Model
      */
     public static function getVolumeTiers(): array
     {
-        $tiers = array_map('intval', array_keys(self::getDeliveryPrices()));
-        $tiers = array_values(array_unique(array_filter($tiers, static fn(int $tier) => $tier > 0)));
-        sort($tiers, SORT_NUMERIC);
-
-        return $tiers ?: self::VOLUME_TIERS;
+        return self::tiersFromPrices(self::getDeliveryPrices());
     }
 
     /**
@@ -238,5 +253,35 @@ class PlatformSetting extends Model
         } else {
             static::create(['platform_fee' => $fee]);
         }
+    }
+
+    /**
+     * @return array<string, float>
+     */
+    private static function normaliseDeliveryPrices(mixed $raw): array
+    {
+        if (empty($raw) || !is_array($raw)) {
+            return self::DEFAULT_DELIVERY_PRICES;
+        }
+
+        $out = [];
+        foreach ($raw as $k => $v) {
+            $out[(string) $k] = (float) $v;
+        }
+
+        return $out ?: self::DEFAULT_DELIVERY_PRICES;
+    }
+
+    /**
+     * @param array<string, float> $prices
+     * @return int[]
+     */
+    private static function tiersFromPrices(array $prices): array
+    {
+        $tiers = array_map('intval', array_keys($prices));
+        $tiers = array_values(array_unique(array_filter($tiers, static fn(int $tier) => $tier > 0)));
+        sort($tiers, SORT_NUMERIC);
+
+        return $tiers ?: self::VOLUME_TIERS;
     }
 }

@@ -116,16 +116,24 @@ class OrderService
      * Current global price list for the customer-facing "how much will I pay"
      * view. Safe for any authenticated role.
      *
-     * @return array{prices: array<string,float>, tiers: int[], commission_percent: float}
+     * @return array{
+     *   prices: array<string,float>,
+     *   tiers: int[],
+     *   commission_percent: float,
+     *   customer_payfast_enabled: bool,
+     *   customer_payfast_disabled_message: string
+     * }
      */
     public function getPublicPricing(): array
     {
+        $settings = PlatformSetting::getSnapshot();
+
         return [
-            'prices'             => PlatformSetting::getDeliveryPrices(),
-            'tiers'              => PlatformSetting::getVolumeTiers(),
-            'commission_percent' => PlatformSetting::getCommissionPercent(),
-            'customer_payfast_enabled' => PlatformSetting::isCustomerPayfastEnabled(),
-            'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
+            'prices' => $settings['delivery_prices'],
+            'tiers' => $settings['volume_tiers'],
+            'commission_percent' => $settings['commission_percent'],
+            'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
+            'customer_payfast_disabled_message' => $settings['customer_payfast_disabled_message'],
         ];
     }
 
