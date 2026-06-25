@@ -71,6 +71,7 @@ api.interceptors.response.use(
 )
 
 const PUBLIC_PRICING_CACHE_MS = 5 * 60 * 1000
+const PUBLIC_PRICING_CLIENT_HEADER = 'waterdrops-web'
 
 let publicPricingCache: { data: PublicPricing; expiresAt: number } | null = null
 let publicPricingRequest: Promise<PublicPricing> | null = null
@@ -92,7 +93,11 @@ function getPublicPricing(force = false): Promise<PublicPricing> {
   }
 
   publicPricingRequest = api
-    .get<PublicPricing>('/pricing')
+    .get<PublicPricing>('/pricing', {
+      headers: {
+        'X-WaterDrops-Client': PUBLIC_PRICING_CLIENT_HEADER,
+      },
+    })
     .then((r) => {
       publicPricingCache = {
         data: r.data,

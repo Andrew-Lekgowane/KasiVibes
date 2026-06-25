@@ -19,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('public-pricing', function (Request $request) {
-            return Limit::perMinute(30)
+            return Limit::perMinute(6)
                 ->by($request->ip() ?: 'unknown')
                 ->response(function (Request $request, array $headers) {
                     return response()->json([

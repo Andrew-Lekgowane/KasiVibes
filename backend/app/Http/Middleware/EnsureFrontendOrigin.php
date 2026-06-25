@@ -8,6 +8,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureFrontendOrigin
 {
+    private const CLIENT_HEADER = 'X-WaterDrops-Client';
+    private const CLIENT_HEADER_VALUE = 'waterdrops-web';
+
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->isMethod('OPTIONS')) {
@@ -18,6 +21,12 @@ class EnsureFrontendOrigin
         $requestOrigin = $this->requestOrigin($request);
 
         if ($requestOrigin !== null && in_array($requestOrigin, $allowedOrigins, true)) {
+            if ($request->headers->get(self::CLIENT_HEADER) !== self::CLIENT_HEADER_VALUE) {
+                return response()->json([
+                    'message' => 'Pricing is available from the WaterDrops website.',
+                ], 403);
+            }
+
             return $next($request);
         }
 
