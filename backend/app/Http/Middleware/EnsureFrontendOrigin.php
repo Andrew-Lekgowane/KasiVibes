@@ -49,12 +49,7 @@ class EnsureFrontendOrigin
             return $this->normaliseOrigin($origin);
         }
 
-        $referer = $request->headers->get('Referer');
-        if (!is_string($referer) || $referer === '') {
-            return null;
-        }
-
-        return $this->normaliseOrigin($referer);
+        return null;
     }
 
     private function normaliseOrigin(string $url): ?string
