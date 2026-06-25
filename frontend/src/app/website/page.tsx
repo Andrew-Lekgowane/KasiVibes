@@ -1,11 +1,9 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React from 'react'
 import Link from 'next/link'
 import { Droplets, MapPin, Phone, ShieldCheck, Truck, UserRoundCheck } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
-import { getErrorMessage, orderApi } from '@/lib/api'
-import type { PublicPricing } from '@/lib/types'
 
 const features = [
   {
@@ -27,55 +25,7 @@ const features = [
 
 const steps = ['Place order', 'Driver accepts', 'Delivery starts', 'Confirm delivery']
 
-function fmt(amount: number): string {
-  return `R ${(amount ?? 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 export default function WebsitePage(): React.JSX.Element {
-  const [pricing, setPricing] = useState<PublicPricing | null>(null)
-  const [pricingError, setPricingError] = useState('')
-  const [pricingLoading, setPricingLoading] = useState(true)
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function loadPricing(): Promise<void> {
-      try {
-        const data = await orderApi.pricing()
-        if (cancelled) return
-        setPricing(data)
-        setPricingError('')
-      } catch (error) {
-        if (cancelled) return
-        setPricingError(getErrorMessage(error))
-      } finally {
-        if (!cancelled) setPricingLoading(false)
-      }
-    }
-
-    void loadPricing()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const priceRows = useMemo(() => {
-    if (!pricing) return []
-
-    const tiers = pricing.tiers.length > 0
-      ? pricing.tiers
-      : Object.keys(pricing.prices).map(Number).filter((tier) => tier > 0)
-
-    return [...tiers]
-      .sort((a, b) => a - b)
-      .map((tier) => ({
-        tier,
-        price: pricing.prices[String(tier)],
-      }))
-      .filter((row) => row.price !== undefined)
-  }, [pricing])
-
   return (
     <main className="min-h-screen bg-white text-navy-950">
       <section className="relative min-h-[88vh] overflow-hidden bg-navy-950">
@@ -150,57 +100,6 @@ export default function WebsitePage(): React.JSX.Element {
               </article>
             )
           })}
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-5 pb-14 sm:px-8">
-        <div className="grid gap-7 lg:grid-cols-[0.78fr_1.22fr] lg:items-start">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-water-700">Current prices</p>
-            <h2 className="mt-3 text-3xl font-black text-navy-950">Water delivery pricing</h2>
-            <p className="mt-3 text-sm leading-6 text-gray-600">
-              The amounts below match the system price list used when customers place orders.
-            </p>
-          </div>
-
-          <div className="overflow-hidden rounded-lg border border-water-100 bg-white shadow-card">
-            <div className="grid grid-cols-[1fr_auto] border-b border-water-100 bg-water-50 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-water-800">
-              <span>Volume</span>
-              <span>Price</span>
-            </div>
-
-            {pricingLoading && (
-              <div className="space-y-3 px-4 py-5">
-                {[0, 1, 2].map((item) => (
-                  <div key={item} className="h-9 animate-pulse rounded-lg bg-water-50" />
-                ))}
-              </div>
-            )}
-
-            {!pricingLoading && pricingError && (
-              <p className="px-4 py-5 text-sm font-medium text-red-600">{pricingError}</p>
-            )}
-
-            {!pricingLoading && !pricingError && priceRows.length === 0 && (
-              <p className="px-4 py-5 text-sm text-gray-500">No delivery prices are available yet.</p>
-            )}
-
-            {!pricingLoading && !pricingError && priceRows.length > 0 && (
-              <div className="divide-y divide-water-50">
-                {priceRows.map((row) => (
-                  <div key={row.tier} className="grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-water-50 text-water-700">
-                        <Droplets className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <span className="text-sm font-bold text-navy-950">{row.tier.toLocaleString()} Litres</span>
-                    </div>
-                    <span className="text-sm font-black tabular-nums text-water-800">{fmt(row.price)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </section>
 
