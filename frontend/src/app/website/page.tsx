@@ -24,18 +24,20 @@ const features = [
 ]
 
 const steps = ['Place order', 'Driver accepts', 'Delivery starts', 'Confirm delivery']
+const priceListImage = '/brand/pricelist.png?v=2026-06-26-final'
 
 export default function WebsitePage(): React.JSX.Element {
   return (
     <main className="min-h-screen bg-white text-navy-950">
       <section className="relative min-h-[88vh] overflow-hidden bg-navy-950">
         <img
-          src="/brand/waterdrops-poster.png"
+          src={priceListImage}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-45"
-          style={{ objectPosition: '70% 8%' }}
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover opacity-30"
+          style={{ objectPosition: '64% 10%' }}
         />
-        <div className="absolute inset-0 bg-gradient-to-br from-navy-950 via-navy-950/82 to-water-700/45" />
+        <div className="absolute inset-0 bg-gradient-to-br from-navy-950 via-navy-950/86 to-water-700/40" />
 
         <div className="relative mx-auto flex min-h-[88vh] max-w-6xl flex-col px-5 py-6 sm:px-8">
           <header className="flex items-center justify-between gap-4">
@@ -48,7 +50,7 @@ export default function WebsitePage(): React.JSX.Element {
             </Link>
           </header>
 
-          <div className="flex flex-1 items-center py-14">
+          <div className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(320px,0.62fr)] lg:py-12">
             <div className="max-w-2xl">
               <p className="mb-4 inline-flex rounded-full border border-water-200/30 bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-water-100">
                 Local water delivery platform
@@ -66,14 +68,29 @@ export default function WebsitePage(): React.JSX.Element {
                 >
                   Order Water Now
                 </Link>
-                <Link
-                  href="/login"
+                <a
+                  href="#price-list"
                   className="inline-flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/15"
                 >
-                  Login
-                </Link>
+                  View Price List
+                </a>
               </div>
             </div>
+
+            <aside className="relative mx-auto w-full max-w-[360px] lg:mx-0 lg:justify-self-end">
+              <div className="absolute -inset-3 rounded-[28px] bg-water-300/20 blur-2xl" />
+              <figure className="relative overflow-hidden rounded-xl border border-white/20 bg-white/95 p-2 shadow-[0_24px_70px_rgba(2,11,45,0.42)]">
+                <img
+                  src={priceListImage}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-auto w-full rounded-lg"
+                />
+              </figure>
+              <div className="absolute -bottom-4 left-1/2 w-[84%] -translate-x-1/2 rounded-lg border border-water-100 bg-white px-4 py-3 text-center text-sm font-black text-navy-950 shadow-water">
+                Current local supply prices
+              </div>
+            </aside>
           </div>
 
           <div className="grid gap-3 pb-3 sm:grid-cols-3">
@@ -83,6 +100,43 @@ export default function WebsitePage(): React.JSX.Element {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section id="price-list" className="bg-water-surface">
+        <div className="mx-auto grid max-w-6xl gap-9 px-5 py-14 sm:px-8 lg:grid-cols-[0.78fr_1fr] lg:items-center">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-water-700">Current price list</p>
+            <h2 className="mt-3 text-3xl font-black leading-tight text-navy-950 sm:text-4xl">
+              Choose the load size that fits your home, business, or site.
+            </h2>
+            <p className="mt-4 text-sm leading-6 text-gray-600">
+              The latest Water Drops flyer is placed up front so pricing is easy to check before creating an order.
+            </p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+              {['Local water supplies', 'Burgersfort per load', 'Delivered to you'].map((item) => (
+                <div key={item} className="rounded-lg border border-water-100 bg-white px-4 py-3 text-sm font-black text-navy-950 shadow-sm">
+                  {item}
+                </div>
+              ))}
+            </div>
+            <Link
+              href="/register"
+              className="mt-7 inline-flex items-center justify-center rounded-lg bg-navy-950 px-5 py-3 text-sm font-black text-white shadow-water transition hover:bg-navy-800"
+            >
+              Place an Order
+            </Link>
+          </div>
+
+          <figure className="mx-auto w-full max-w-[560px] overflow-hidden rounded-xl border border-water-100 bg-white p-2 shadow-card">
+            <img
+              src={priceListImage}
+              alt="Water Drops price list for local water supplies and Burgersfort deliveries"
+              loading="lazy"
+              decoding="async"
+              className="h-auto w-full rounded-lg"
+            />
+          </figure>
         </div>
       </section>
 

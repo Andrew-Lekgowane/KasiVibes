@@ -380,6 +380,15 @@ export const adminApi = {
 
   updateSettings: (payload: {
     commission_percent?: number
+    price_list_categories?: Array<{
+      id?: number
+      name: string
+      prices: Array<{
+        id?: number
+        quantity: string
+        price: number
+      }>
+    }>
     delivery_prices?: Record<string, number>
     payfast_enabled?: boolean
     payfast_disabled_message?: string

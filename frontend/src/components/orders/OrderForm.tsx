@@ -9,7 +9,7 @@ import type { SelectOption } from '@/components/ui/Input'
 import { LocationPicker } from '@/components/maps/LocationPicker'
 import { authApi, orderApi, getErrorFields, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import type { CreateOrderPayload, CustomerPaymentMethod, DeliveryType, PublicPricing, SavedLocation } from '@/lib/types'
+import type { CreateOrderPayload, CustomerPaymentMethod, DeliveryType, PriceListPrice, PublicPricing, SavedLocation } from '@/lib/types'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -33,12 +33,13 @@ function generateLocationId(): string {
 
 interface TankItem {
   id: number
-  quantity_liters: number
+  price_id: number | ''
 }
 
 // ─── Form state shape ─────────────────────────────────────────────────────────
 
 interface OrderFormState {
+  price_list_category_id: number | ''
   tanks: TankItem[]
   delivery_type: DeliveryType
   scheduled_at: string
@@ -54,7 +55,8 @@ let nextTankId = 1
 
 function makeInitialState(): OrderFormState {
   return {
-    tanks:         [{ id: nextTankId++, quantity_liters: 0 }],
+    price_list_category_id: '',
+    tanks:         [{ id: nextTankId++, price_id: '' }],
     delivery_type: 'asap',
     scheduled_at:  '',
     address:       '',
@@ -96,16 +98,6 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       .then((data) => {
         if (cancelled) return
         setPricing(data)
-        // Default the first tank to the first tier
-        if (data.tiers.length > 0) {
-          setForm((prev) => {
-            const first = prev.tanks[0]
-            if (first && first.quantity_liters === 0) {
-              return { ...prev, tanks: [{ ...first, quantity_liters: data.tiers[0] }] }
-            }
-            return prev
-          })
-        }
       })
       .catch((e) => {
         if (!cancelled) setPricingError(getErrorMessage(e))
@@ -116,25 +108,42 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     }
   }, [])
 
-  // Build quantity options from backend tiers + prices
-  const quantityOptions: SelectOption[] = pricing
-    ? pricing.tiers
-        .filter((tier) => pricing.prices[String(tier)] !== undefined)
-        .map((tier) => ({
-          value: tier,
-          label: `${tier.toLocaleString()} L — ${fmt(pricing.prices[String(tier)])}`,
-        }))
-    : []
+  const priceListOptions: SelectOption[] = [
+    { value: '', label: 'Select Price List' },
+    ...(pricing?.price_list_categories ?? [])
+      .filter((category) => category.id !== null)
+      .map((category) => ({
+        value: category.id as number,
+        label: category.name,
+      })),
+  ]
+
+  const selectedCategory = pricing?.price_list_categories.find(
+    (category) => category.id === form.price_list_category_id
+  ) ?? null
+
+  const selectedPrices = selectedCategory?.prices.filter((price) => price.id !== null) ?? []
+  const selectedPriceById = new Map<number, PriceListPrice>(
+    selectedPrices.map((price) => [price.id as number, price])
+  )
+
+  const quantityOptions: SelectOption[] = [
+    { value: '', label: 'Select Water Option' },
+    ...selectedPrices.map((price) => ({
+      value: price.id as number,
+      label: `${price.quantity} — ${fmt(Number(price.price))}`,
+    })),
+  ]
 
   // Compute total price
   const totalPrice = pricing
     ? form.tanks.reduce((sum, t) => {
-        const p = t.quantity_liters ? pricing.prices[String(t.quantity_liters)] : undefined
-        return sum + (p ?? 0)
+        const p = typeof t.price_id === 'number' ? selectedPriceById.get(t.price_id) : undefined
+        return sum + (p ? Number(p.price) : 0)
       }, 0)
     : 0
 
-  const allTanksSelected = form.tanks.every((t) => t.quantity_liters > 0)
+  const allTanksSelected = form.price_list_category_id !== '' && form.tanks.every((t) => t.price_id !== '')
   const savedLocations = user?.saved_locations ?? []
   const activeSavedLocation = user?.saved_locations?.find((loc) => loc.id === activeSavedLocationId) ?? null
   const registeredArea = user?.default_location_name?.trim() ?? ''
@@ -152,11 +161,21 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     })
   }
 
-  function setTankSize(tankId: number, qty: number): void {
+  function setTankSize(tankId: number, qty: number | ''): void {
     setForm((prev) => ({
       ...prev,
-      tanks: prev.tanks.map((t) => (t.id === tankId ? { ...t, quantity_liters: qty } : t)),
+      tanks: prev.tanks.map((t) => (t.id === tankId ? { ...t, price_id: qty } : t)),
     }))
+  }
+
+  function setPriceListCategory(value: string): void {
+    const categoryId = value === '' ? '' : Number(value)
+    setForm((prev) => ({
+      ...prev,
+      price_list_category_id: categoryId,
+      tanks: [{ id: nextTankId++, price_id: '' }],
+    }))
+    clearError('price_list_category_id')
   }
 
   function getCurrentLocation(): void {
@@ -196,10 +215,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   }
 
   function addTank(): void {
-    const defaultTier = pricing && pricing.tiers.length > 0 ? pricing.tiers[0] : 0
     setForm((prev) => ({
       ...prev,
-      tanks: [...prev.tanks, { id: nextTankId++, quantity_liters: defaultTier }],
+      tanks: [...prev.tanks, { id: nextTankId++, price_id: '' }],
     }))
   }
 
@@ -288,9 +306,12 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
   function validate(): boolean {
     const e: Record<string, string> = {}
+    if (form.price_list_category_id === '') {
+      e.price_list_category_id = 'Select a price list first.'
+    }
     if (!form.tanks.length) e.tanks = 'Add at least one tank.'
     form.tanks.forEach((t, i) => {
-      if (!t.quantity_liters) e[`tank_${i}`] = 'Select a size for each tank.'
+      if (t.price_id === '') e[`tank_${i}`] = 'Select a size for each tank.'
     })
     if (form.lat === null || form.lng === null) {
       e.location = 'Please select a delivery location using your current location or a saved location.'
@@ -333,7 +354,8 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
     setLoading(true)
     try {
       const payload: CreateOrderPayload = {
-        items: form.tanks.map((t) => ({ quantity_liters: t.quantity_liters })),
+        price_list_category_id: Number(form.price_list_category_id),
+        items: form.tanks.map((t) => ({ price_id: Number(t.price_id) })),
         delivery_type: form.delivery_type,
         payment_method: form.payment_method,
         address: form.address.trim(),
@@ -384,6 +406,10 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         nextErrors.payment_method = fieldErrors.payment_method
       }
 
+      if (fieldErrors.price_list_category_id) {
+        nextErrors.price_list_category_id = fieldErrors.price_list_category_id
+      }
+
       if (Object.keys(nextErrors).length > 0) {
         setErrors((prev) => ({ ...prev, ...nextErrors }))
       }
@@ -411,21 +437,34 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
 
   return (
     <form onSubmit={(e) => { void handleSubmit(e) }} className="space-y-5">
+      <Select
+        label="Select Price List"
+        value={form.price_list_category_id}
+        options={priceListOptions}
+        error={errors.price_list_category_id}
+        required
+        onChange={(e) => setPriceListCategory(e.target.value)}
+      />
 
       {/* Tank rows */}
+      {selectedCategory ? (
       <div className="space-y-3">
         <label className="block text-sm font-medium text-gray-700">
-          Water Tanks {form.tanks.length > 1 && <span className="text-gray-400">({form.tanks.length} tanks)</span>}
+          Water Options {form.tanks.length > 1 && <span className="text-gray-400">({form.tanks.length} options)</span>}
         </label>
 
         {form.tanks.map((tank, idx) => (
           <div key={tank.id} className="flex items-center gap-2">
             <div className="flex-1">
               <Select
-                label={form.tanks.length > 1 ? `Tank ${idx + 1}` : undefined}
-                value={tank.quantity_liters}
+                label={form.tanks.length > 1 ? `Option ${idx + 1}` : undefined}
+                value={tank.price_id}
                 options={quantityOptions}
-                onChange={(e) => setTankSize(tank.id, Number(e.target.value))}
+                error={errors[`tank_${idx}`]}
+                onChange={(e) => {
+                  setTankSize(tank.id, e.target.value === '' ? '' : Number(e.target.value))
+                  clearError(`tank_${idx}`)
+                }}
               />
             </div>
             {form.tanks.length > 1 && (
@@ -456,6 +495,11 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           Add Another Tank
         </button>
       </div>
+      ) : (
+        <div className="rounded-lg border border-water-100 bg-water-50 px-4 py-3 text-sm text-water-800">
+          Select a price list to view available water options.
+        </div>
+      )}
 
       {/* Price summary */}
       {allTanksSelected && totalPrice > 0 && (
@@ -463,11 +507,11 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           {form.tanks.length > 1 && (
             <ul className="text-sm text-water-600 mb-2 space-y-0.5">
               {form.tanks.map((t, i) => {
-                const p = pricing.prices[String(t.quantity_liters)] ?? 0
+                const p = typeof t.price_id === 'number' ? selectedPriceById.get(t.price_id) : undefined
                 return (
                   <li key={t.id} className="flex justify-between">
-                    <span>Tank {i + 1}: {t.quantity_liters.toLocaleString()} L</span>
-                    <span>{fmt(p)}</span>
+                    <span>Option {i + 1}: {p?.quantity ?? 'Selected option'}</span>
+                    <span>{fmt(Number(p?.price ?? 0))}</span>
                   </li>
                 )
               })}
@@ -480,9 +524,10 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
             <span className="text-lg font-bold text-water-800">{fmt(totalPrice)}</span>
           </div>
           <p className="text-xs text-water-500 mt-1">
-            {form.tanks.length === 1
-              ? `Price for ${form.tanks[0].quantity_liters.toLocaleString()} litres of water delivered to your location.`
-              : `${form.tanks.length} tanks · ${form.tanks.reduce((s, t) => s + t.quantity_liters, 0).toLocaleString()} litres total.`
+            {selectedCategory?.name ?? 'Selected price list'}
+            {form.tanks.length === 1 && typeof form.tanks[0].price_id === 'number'
+              ? ` · ${selectedPriceById.get(form.tanks[0].price_id)?.quantity ?? 'Selected option'} delivered to your location.`
+              : ` · ${form.tanks.length} selected options.`
             }
           </p>
         </div>

@@ -66,6 +66,20 @@ export interface DriverFeeRow {
   is_payment_blocked: boolean
 }
 
+export interface PriceListPrice {
+  readonly id: number | null
+  readonly price_list_category_id?: number
+  quantity: string
+  quantity_liters: number | null
+  price: number
+}
+
+export interface PriceListCategory {
+  readonly id: number | null
+  name: string
+  prices: PriceListPrice[]
+}
+
 export interface AdminDriverFees {
   drivers: DriverFeeRow[]
   commission_percent: number
@@ -78,6 +92,7 @@ export interface AdminDriverFees {
 export interface PlatformSettings {
   delivery_prices: Record<string, number>
   volume_tiers: number[]
+  price_list_categories: PriceListCategory[]
   commission_percent: number
   payfast_enabled: boolean
   payfast_disabled_message: string
@@ -123,13 +138,19 @@ export interface OrderStatusLog {
 }
 
 export interface OrderItem {
-  quantity_liters: number
+  price_id?: number
+  price_list_category_id?: number
+  price_list_category_name?: string
+  quantity_label?: string
+  quantity_liters: number | null
   price: number
 }
 
 export interface Order {
   readonly id: number
   customer_id: number
+  price_list_category_id?: number | null
+  price_list_category_name?: string | null
   driver_id: number | null
   quantity_liters: number
   delivery_type: DeliveryType
@@ -160,6 +181,7 @@ export interface Order {
 export interface PublicPricing {
   prices: Record<string, number>
   tiers: number[]
+  price_list_categories: PriceListCategory[]
   commission_percent: number
   customer_payfast_enabled: boolean
   customer_payfast_disabled_message: string
@@ -222,7 +244,8 @@ export interface UpdateProfilePayload {
 }
 
 export interface CreateOrderPayload {
-  items: Array<{ quantity_liters: number }>
+  price_list_category_id: number
+  items: Array<{ price_id: number }>
   delivery_type: DeliveryType
   payment_method?: CustomerPaymentMethod
   scheduled_at?: string

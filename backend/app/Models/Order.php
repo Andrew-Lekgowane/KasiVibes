@@ -11,6 +11,8 @@ class Order extends Model
 
     protected $fillable = [
         'customer_id',
+        'price_list_category_id',
+        'price_list_category_name',
         'driver_id',
         'quantity_liters',
         'delivery_type',
@@ -77,6 +79,11 @@ class Order extends Model
     public function driver()
     {
         return $this->belongsTo(User::class, 'driver_id');
+    }
+
+    public function priceListCategory()
+    {
+        return $this->belongsTo(PriceListCategory::class, 'price_list_category_id');
     }
 
     public function statusLogs()
