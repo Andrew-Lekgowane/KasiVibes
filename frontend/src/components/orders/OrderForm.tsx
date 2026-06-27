@@ -118,9 +118,8 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       })),
   ]
 
-  const selectedCategory = pricing?.price_list_categories.find(
-    (category) => category.id === form.price_list_category_id
-  ) ?? null
+  const selectedCategory = (pricing?.price_list_categories ?? [])
+    .find((category) => category.id === form.price_list_category_id) ?? null
 
   const selectedPrices = selectedCategory?.prices.filter((price) => price.id !== null) ?? []
   const selectedPriceById = new Map<number, PriceListPrice>(
