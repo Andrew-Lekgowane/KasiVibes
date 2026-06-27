@@ -1,13 +1,15 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/Card'
+import { useAuth } from '@/context/AuthContext'
+import { getStoredUser } from '@/lib/auth'
 
 const ACCOUNT_DETAILS = {
   holder: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_HOLDER || 'WaterDrops Platform',
-  bank: process.env.NEXT_PUBLIC_PLATFORM_BANK_NAME || 'Add bank name',
-  accountNumber: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_NUMBER || 'Add account number',
-  branchCode: process.env.NEXT_PUBLIC_PLATFORM_BRANCH_CODE || 'Add branch code',
+  bank: process.env.NEXT_PUBLIC_PLATFORM_BANK_NAME || 'Capitec Bank',
+  accountNumber: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_NUMBER || '2557502584',
+  branchCode: process.env.NEXT_PUBLIC_PLATFORM_BRANCH_CODE || '470010',
   accountType: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_TYPE || 'Business current account',
 }
 
@@ -50,7 +52,25 @@ function AccountRow({ label, value, canCopy = true }: { label: string; value: st
   )
 }
 
-export function PlatformPaymentAccountCard({ amount, reference = 'Your driver name or phone number', compact = false }: PlatformPaymentAccountCardProps): React.JSX.Element {
+export function PlatformPaymentAccountCard({ amount, reference, compact = false }: PlatformPaymentAccountCardProps): React.JSX.Element {
+  const { user, refreshUser, loading } = useAuth()
+  const [storedUser, setStoredUser] = useState(() => getStoredUser())
+
+  useEffect(() => {
+    if (!loading && !user && typeof window !== 'undefined') {
+      const freshStoredUser = getStoredUser()
+      setStoredUser(freshStoredUser)
+      if (freshStoredUser) {
+        void refreshUser()
+      }
+    }
+  }, [loading, user, refreshUser])
+
+  const authUser = user ?? storedUser
+  const resolvedReference = authUser?.driver_profile?.driver_number
+    ? authUser.driver_profile.driver_number
+    : (reference ?? 'Add driver number')
+
   return (
     <Card className="border-water-100 bg-water-50/60">
       <div className="flex items-start gap-4">
@@ -79,7 +99,7 @@ export function PlatformPaymentAccountCard({ amount, reference = 'Your driver na
             <AccountRow label="Account number" value={ACCOUNT_DETAILS.accountNumber} />
             <AccountRow label="Branch code" value={ACCOUNT_DETAILS.branchCode} />
             <AccountRow label="Account type" value={ACCOUNT_DETAILS.accountType} canCopy={false} />
-            <AccountRow label="Payment reference" value={reference} />
+            <AccountRow label="Payment reference" value={resolvedReference} />
           </div>
 
           <p className="mt-3 text-xs text-water-700">

@@ -133,7 +133,6 @@ export default function DriverEarningsPage(): React.JSX.Element {
 
             <PlatformPaymentAccountCard
               amount={fmt(data.platform_fee_outstanding ?? data.platform_fee_owed)}
-              reference="Your driver name or phone number"
             />
 
             {/* ── Stats row ── */}

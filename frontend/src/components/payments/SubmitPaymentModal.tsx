@@ -93,7 +93,6 @@ export function SubmitPaymentModal({
 
         <PlatformPaymentAccountCard
           amount={fmt(balanceOwed)}
-          reference="Your driver name or phone number"
         />
 
         {balanceOwed <= 0 && (

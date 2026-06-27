@@ -202,7 +202,6 @@ export default function DriverPaymentsPage(): React.JSX.Element {
 
             <PlatformPaymentAccountCard
               amount={fmt(stats.balance_outstanding)}
-              reference="Your driver name or phone number"
             />
 
             {/* ── Cooperation score ── */}
