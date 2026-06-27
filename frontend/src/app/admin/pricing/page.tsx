@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { adminApi, getErrorMessage } from '@/lib/api'
-import type { PlatformSettings } from '@/lib/types'
+import type { PlatformSettings, PriceListCategory } from '@/lib/types'
 
 function fmt(amount: number) {
   return `R ${(amount ?? 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -16,8 +16,54 @@ function fmt(amount: number) {
 
 interface PricingRow {
   id: string
-  litres: string
+  existingId?: number
+  quantity: string
   price: string
+}
+
+interface PricingCategoryRow {
+  id: string
+  existingId?: number
+  name: string
+  prices: PricingRow[]
+}
+
+function makeRowId(): string {
+  return `row-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function rowsFromCategory(category: PriceListCategory): PricingRow[] {
+  return category.prices.map((price) => ({
+    id: price.id ? String(price.id) : makeRowId(),
+    existingId: price.id ?? undefined,
+    quantity: price.quantity,
+    price: String(price.price),
+  }))
+}
+
+function categoriesFromSettings(settings: PlatformSettings): PricingCategoryRow[] {
+  if (settings.price_list_categories.length > 0) {
+    return settings.price_list_categories.map((category) => ({
+      id: category.id ? String(category.id) : makeRowId(),
+      existingId: category.id ?? undefined,
+      name: category.name,
+      prices: rowsFromCategory(category),
+    }))
+  }
+
+  return [
+    {
+      id: makeRowId(),
+      name: 'Local Water Supplies',
+      prices: Object.entries(settings.delivery_prices)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .map(([litres, price]) => ({
+          id: makeRowId(),
+          quantity: `${litres}L`,
+          price: String(price),
+        })),
+    },
+  ]
 }
 
 export default function AdminPricingPage(): React.JSX.Element {
@@ -26,7 +72,7 @@ export default function AdminPricingPage(): React.JSX.Element {
   const [error, setError]       = useState<string | null>(null)
   const [saving, setSaving]     = useState(false)
 
-  const [editRows, setEditRows] = useState<PricingRow[]>([])
+  const [editCategories, setEditCategories] = useState<PricingCategoryRow[]>([])
   const [editCommission, setEditCommission] = useState('')
   const [editing, setEditing]       = useState(false)
   const [confirmSave, setConfirmSave] = useState(false)
@@ -36,7 +82,7 @@ export default function AdminPricingPage(): React.JSX.Element {
     adminApi.getSettings()
       .then((data) => {
         setSettings(data)
-        setEditRows(rowsFromSettings(data))
+        setEditCategories(categoriesFromSettings(data))
         setEditCommission(String(data.commission_percent))
         setEditing(false)
       })
@@ -46,48 +92,67 @@ export default function AdminPricingPage(): React.JSX.Element {
 
   useEffect(load, [])
 
-  function rowsFromSettings(data: PlatformSettings): PricingRow[] {
-    const tiers = data.volume_tiers.length > 0
-      ? data.volume_tiers
-      : Object.keys(data.delivery_prices).map(Number).filter((tier) => tier > 0)
-
-    return [...tiers]
-      .sort((a, b) => a - b)
-      .map((tier) => ({
-        id: String(tier),
-        litres: String(tier),
-        price: String(data.delivery_prices[String(tier)] ?? ''),
-      }))
-  }
-
   function startEditing() {
     if (!settings) return
-    setEditRows(rowsFromSettings(settings))
+    setEditCategories(categoriesFromSettings(settings))
     setEditCommission(String(settings.commission_percent))
     setEditing(true)
   }
 
   function cancelEditing() {
     if (!settings) return
-    setEditRows(rowsFromSettings(settings))
+    setEditCategories(categoriesFromSettings(settings))
     setEditCommission(String(settings.commission_percent))
     setEditing(false)
     setConfirmSave(false)
   }
 
-  function updateRow(id: string, field: 'litres' | 'price', value: string) {
-    setEditRows((rows) => rows.map((row) => (row.id === id ? { ...row, [field]: value } : row)))
+  function updateCategory(categoryId: string, value: string) {
+    setEditCategories((categories) => categories.map((category) => (
+      category.id === categoryId ? { ...category, name: value } : category
+    )))
   }
 
-  function addTier() {
-    setEditRows((rows) => [
-      ...rows,
-      { id: `new-${Date.now()}`, litres: '', price: '' },
+  function addCategory() {
+    setEditCategories((categories) => [
+      ...categories,
+      {
+        id: makeRowId(),
+        name: '',
+        prices: [{ id: makeRowId(), quantity: '', price: '' }],
+      },
     ])
   }
 
-  function removeTier(id: string) {
-    setEditRows((rows) => rows.filter((row) => row.id !== id))
+  function removeCategory(categoryId: string) {
+    setEditCategories((categories) => categories.filter((category) => category.id !== categoryId))
+  }
+
+  function updatePriceRow(categoryId: string, rowId: string, field: 'quantity' | 'price', value: string) {
+    setEditCategories((categories) => categories.map((category) => (
+      category.id === categoryId
+        ? {
+            ...category,
+            prices: category.prices.map((row) => (row.id === rowId ? { ...row, [field]: value } : row)),
+          }
+        : category
+    )))
+  }
+
+  function addPriceRow(categoryId: string) {
+    setEditCategories((categories) => categories.map((category) => (
+      category.id === categoryId
+        ? { ...category, prices: [...category.prices, { id: makeRowId(), quantity: '', price: '' }] }
+        : category
+    )))
+  }
+
+  function removePriceRow(categoryId: string, rowId: string) {
+    setEditCategories((categories) => categories.map((category) => (
+      category.id === categoryId
+        ? { ...category, prices: category.prices.filter((row) => row.id !== rowId) }
+        : category
+    )))
   }
 
   function nudgeCommission(delta: number) {
@@ -96,46 +161,81 @@ export default function AdminPricingPage(): React.JSX.Element {
     setEditCommission(next.toFixed(2).replace(/\.00$/, ''))
   }
 
-  function parsePricing(): { prices: Record<string, number>; commission: number } | null {
-    if (editRows.length === 0) {
-      toast.error('Add at least one litre tier.')
+  function parsePricing(): {
+    categories: Array<{
+      id?: number
+      name: string
+      prices: Array<{ id?: number; quantity: string; price: number }>
+    }>
+    commission: number
+  } | null {
+    if (editCategories.length === 0) {
+      toast.error('Add at least one price list category.')
       return null
     }
 
-    const prices: Record<string, number> = {}
-    const seen = new Set<number>()
+    const seenCategoryNames = new Set<string>()
+    const categories = []
 
-    for (const row of editRows) {
-      if (row.litres.trim() === '') {
-        toast.error('Every row needs a litre amount.')
+    for (const category of editCategories) {
+      const name = category.name.trim()
+      if (!name) {
+        toast.error('Every price list category needs a name.')
         return null
       }
 
-      if (row.price.trim() === '') {
-        toast.error('Every litre tier needs a price.')
+      const nameKey = name.toLowerCase()
+      if (seenCategoryNames.has(nameKey)) {
+        toast.error(`${name} is duplicated. Category names must be unique.`)
+        return null
+      }
+      seenCategoryNames.add(nameKey)
+
+      if (category.prices.length === 0) {
+        toast.error(`Add at least one price under ${name}.`)
         return null
       }
 
-      const litres = Number(row.litres)
-      const price = Number(row.price)
+      const seenQuantities = new Set<string>()
+      const prices = []
 
-      if (!Number.isInteger(litres) || litres <= 0) {
-        toast.error('Every litre tier must be a positive whole number.')
-        return null
+      for (const row of category.prices) {
+        const quantity = row.quantity.trim()
+        if (!quantity) {
+          toast.error(`Every price row under ${name} needs a quantity label.`)
+          return null
+        }
+
+        const quantityKey = quantity.toLowerCase()
+        if (seenQuantities.has(quantityKey)) {
+          toast.error(`${quantity} is duplicated under ${name}.`)
+          return null
+        }
+        seenQuantities.add(quantityKey)
+
+        if (row.price.trim() === '') {
+          toast.error(`Every price row under ${name} needs a price.`)
+          return null
+        }
+
+        const price = Number(row.price)
+        if (isNaN(price) || price < 0) {
+          toast.error(`Invalid price for ${quantity}. Enter a valid amount.`)
+          return null
+        }
+
+        prices.push({
+          ...(row.existingId ? { id: row.existingId } : {}),
+          quantity,
+          price,
+        })
       }
 
-      if (seen.has(litres)) {
-        toast.error(`${litres.toLocaleString()} L is duplicated. Each litre tier must be unique.`)
-        return null
-      }
-
-      if (isNaN(price) || price < 0) {
-        toast.error(`Invalid price for ${litres.toLocaleString()} L. Enter a valid amount.`)
-        return null
-      }
-
-      seen.add(litres)
-      prices[String(litres)] = price
+      categories.push({
+        ...(category.existingId ? { id: category.existingId } : {}),
+        name,
+        prices,
+      })
     }
 
     if (editCommission.trim() === '') {
@@ -149,7 +249,7 @@ export default function AdminPricingPage(): React.JSX.Element {
       return null
     }
 
-    return { prices, commission }
+    return { categories, commission }
   }
 
   function requestSave() {
@@ -164,10 +264,10 @@ export default function AdminPricingPage(): React.JSX.Element {
     setSaving(true)
     try {
       await adminApi.updateSettings({
-        delivery_prices: parsed.prices,
+        price_list_categories: parsed.categories,
         commission_percent: parsed.commission,
       })
-      toast.success('Delivery pricing updated.')
+      toast.success('Grouped delivery pricing updated.')
       setConfirmSave(false)
       load()
     } catch (e) {
@@ -177,24 +277,24 @@ export default function AdminPricingPage(): React.JSX.Element {
     }
   }
 
+  const visibleCategories = editing ? editCategories : (settings ? categoriesFromSettings(settings) : [])
+
   return (
     <DashboardLayout title="Delivery Pricing">
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         {loading && <PageLoader />}
-        {error   && <p className="text-red-500 text-sm">{error}</p>}
+        {error   && <p className="text-sm text-red-500">{error}</p>}
 
         {settings && (
           <>
-            {/* Header card */}
             <Card>
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
-                    Delivery Price List
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="max-w-xl">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                    Grouped Delivery Price Lists
                   </p>
-                  <p className="text-sm text-gray-500 mt-1">
-                    Set the price customers pay for each water delivery volume.
-                    Prices are shown to customers when they place an order.
+                  <p className="mt-1 text-sm leading-6 text-gray-500">
+                    Customers select a price list first, then choose from the water options inside that category.
                   </p>
                 </div>
                 <div className="text-right">
@@ -238,101 +338,117 @@ export default function AdminPricingPage(): React.JSX.Element {
               </div>
             </Card>
 
-            {/* Pricing table */}
-            <Card padding={false}>
-              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-gray-800">Volume Tiers</h3>
-                  <p className="text-sm text-gray-400 mt-0.5">
-                    {editing ? 'Edit litres, prices, and commission, then save.' : 'Current prices per volume tier.'}
-                  </p>
-                </div>
-                {!editing && (
-                  <Button variant="secondary" size="sm" onClick={startEditing}>
-                    Edit Prices
-                  </Button>
-                )}
-              </div>
-
-              <div className="divide-y divide-gray-50">
-                {(editing ? editRows : rowsFromSettings(settings)).map((row) => {
-                  const currentPrice = settings.delivery_prices[String(row.litres)]
-
-                  return (
-                    <div key={row.id} className="grid grid-cols-1 gap-3 px-5 py-3.5 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
-                      {editing ? (
-                        <>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={row.litres}
-                            onChange={(e) => updateRow(row.id, 'litres', e.target.value)}
-                            className="w-full rounded-lg border border-water-100 bg-white px-3 py-2 pr-16 text-sm font-semibold text-navy-900 shadow-sm focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400 tabular-nums"
-                            placeholder="Litres"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-500">L</span>
-                        </div>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-medium select-none">R</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={row.price}
-                            onChange={(e) => updateRow(row.id, 'price', e.target.value)}
-                            className="w-full rounded-lg border border-water-100 bg-white py-2 pl-7 pr-3 text-right text-sm text-navy-900 shadow-sm focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400 tabular-nums"
-                            placeholder="Price"
-                          />
-                        </div>
+            <div className="space-y-4">
+              {visibleCategories.map((category) => (
+                <Card key={category.id} padding={false}>
+                  <div className="border-b border-gray-100 px-5 py-4">
+                    {editing ? (
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <input
+                          type="text"
+                          value={category.name}
+                          onChange={(e) => updateCategory(category.id, e.target.value)}
+                          className="min-w-0 flex-1 rounded-lg border border-water-100 bg-white px-3 py-2 text-sm font-semibold text-navy-900 shadow-sm focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400"
+                          placeholder="Price list category name"
+                        />
                         <button
                           type="button"
                           className="rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                          disabled={editRows.length <= 1}
-                          onClick={() => removeTier(row.id)}
+                          disabled={editCategories.length <= 1}
+                          onClick={() => removeCategory(category.id)}
                         >
-                          Remove
+                          Remove Category
                         </button>
-                        </>
-                      ) : (
-                        <>
-                        <p className="text-sm font-medium text-gray-800">
-                          {Number(row.litres).toLocaleString()} Litres
-                        </p>
-                        <span className="text-sm font-semibold text-gray-700 tabular-nums sm:text-right">
-                          {currentPrice !== undefined ? fmt(currentPrice) : <span className="text-gray-400 italic">Not set</span>}
-                        </span>
-                        <span />
-                        </>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-
-              {editing && (
-                <div className="space-y-3 border-t border-gray-100 px-5 py-4">
-                  <Button variant="secondary" size="sm" onClick={addTier}>
-                    Add Litre Tier
-                  </Button>
-                  <div className="flex gap-2">
-                    <Button className="flex-1" loading={saving} onClick={requestSave}>
-                      Save Pricing
-                    </Button>
-                    <Button className="flex-1" variant="secondary" disabled={saving} onClick={cancelEditing}>
-                      Cancel
-                    </Button>
+                      </div>
+                    ) : (
+                      <div>
+                        <h3 className="font-semibold text-gray-800">{category.name}</h3>
+                        <p className="mt-0.5 text-sm text-gray-400">{category.prices.length} price option{category.prices.length !== 1 ? 's' : ''}</p>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
-            </Card>
 
-            {/* Info */}
-            <div className="rounded-lg bg-water-50 border border-water-100 px-4 py-3">
+                  <div className="divide-y divide-gray-50">
+                    {category.prices.map((row) => (
+                      <div key={row.id} className="grid grid-cols-1 gap-3 px-5 py-3.5 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
+                        {editing ? (
+                          <>
+                            <input
+                              type="text"
+                              value={row.quantity}
+                              onChange={(e) => updatePriceRow(category.id, row.id, 'quantity', e.target.value)}
+                              className="w-full rounded-lg border border-water-100 bg-white px-3 py-2 text-sm font-semibold text-navy-900 shadow-sm focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400"
+                              placeholder="Quantity, e.g. 2500L or Drum (DROM)"
+                            />
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 select-none text-sm font-medium text-gray-400">R</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={row.price}
+                                onChange={(e) => updatePriceRow(category.id, row.id, 'price', e.target.value)}
+                                className="w-full rounded-lg border border-water-100 bg-white py-2 pl-7 pr-3 text-right text-sm text-navy-900 shadow-sm tabular-nums focus:border-water-500 focus:outline-none focus:ring-2 focus:ring-water-400"
+                                placeholder="Price"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className="rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                              disabled={category.prices.length <= 1}
+                              onClick={() => removePriceRow(category.id, row.id)}
+                            >
+                              Remove
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-sm font-medium text-gray-800">{row.quantity}</p>
+                            <span className="text-sm font-semibold tabular-nums text-gray-700 sm:text-right">
+                              {fmt(Number(row.price))}
+                            </span>
+                            <span />
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {editing && (
+                    <div className="border-t border-gray-100 px-5 py-4">
+                      <Button variant="secondary" size="sm" onClick={() => addPriceRow(category.id)}>
+                        Add Price
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+
+            {editing ? (
+              <Card>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button variant="secondary" className="flex-1" onClick={addCategory}>
+                    Add Price List Category
+                  </Button>
+                  <Button className="flex-1" loading={saving} onClick={requestSave}>
+                    Save Pricing
+                  </Button>
+                  <Button className="flex-1" variant="secondary" disabled={saving} onClick={cancelEditing}>
+                    Cancel
+                  </Button>
+                </div>
+              </Card>
+            ) : (
+              <Button className="w-full" variant="secondary" onClick={startEditing}>
+                Edit Grouped Prices
+              </Button>
+            )}
+
+            <div className="rounded-lg border border-water-100 bg-water-50 px-4 py-3">
               <p className="text-sm text-water-700">
-                <strong>How it works:</strong> When a customer places an order, the price for the selected 
-                volume is locked in. Changes to prices here only affect future orders.
+                <strong>How it works:</strong> Customers can only choose prices from the selected price list category.
+                Existing orders keep the price and category name that were locked in at order creation.
               </p>
             </div>
           </>
@@ -341,8 +457,8 @@ export default function AdminPricingPage(): React.JSX.Element {
 
       <ConfirmModal
         open={confirmSave}
-        title="Update delivery pricing?"
-        message="This will update the litre tiers, customer prices, and platform commission for future orders. Existing orders keep their original prices."
+        title="Update grouped delivery pricing?"
+        message="This will replace the customer-facing price list categories and prices for future orders. Existing orders keep their original snapshots."
         confirmLabel="Yes, Update Pricing"
         variant="primary"
         loading={saving}

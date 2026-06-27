@@ -30,6 +30,18 @@ function getGoogleMapsUrl(destinationLat: number, destinationLng: number, origin
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
+function itemLabel(item: NonNullable<Order['items']>[number]): string {
+  if (item.quantity_label) return item.quantity_label
+  if (item.quantity_liters && item.quantity_liters > 0) return `${item.quantity_liters.toLocaleString()} L`
+  return 'Selected option'
+}
+
+function orderQuantityLabel(order: Order): string {
+  if (order.items && order.items.length === 1) return itemLabel(order.items[0])
+  if (order.quantity_liters > 0) return `${order.quantity_liters.toLocaleString()} L`
+  return 'Selected option'
+}
+
 export function OrderCard({
   order,
   actions,
@@ -93,9 +105,9 @@ export function OrderCard({
           </div>
 
           <p className="text-sm leading-6 text-gray-600 mb-1">
-            <span className="font-medium">{order.quantity_liters.toLocaleString()} L</span>
+            <span className="font-medium">{orderQuantityLabel(order)}</span>
             {order.items && order.items.length > 1 && (
-              <span className="text-gray-400"> ({order.items.length} tanks: {order.items.map((it) => `${it.quantity_liters.toLocaleString()} L`).join(' + ')})</span>
+              <span className="text-gray-400"> ({order.items.length} options: {order.items.map(itemLabel).join(' + ')})</span>
             )}
             {order.price != null && (
               <span className="text-green-700 font-semibold"> · R {Number(order.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
