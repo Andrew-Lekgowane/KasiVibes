@@ -4,24 +4,27 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class PlatformSetting extends Model
 {
-    public const PUBLIC_PRICING_CACHE_KEY = 'platform_settings.public_pricing';
+    public const PUBLIC_PRICING_CACHE_KEY = 'platform_settings.public_pricing.v2';
 
     /** Hard fallbacks if the settings row is missing entirely. */
     public const DEFAULT_COMMISSION_PERCENT = 10.00;
     public const DEFAULT_DELIVERY_PRICES = [
-        '500'   => 50.00,
-        '1000'  => 90.00,
-        '2000'  => 170.00,
-        '3000'  => 250.00,
-        '5000'  => 400.00,
-        '10000' => 750.00,
+        '1000'  => 250.00,
+        '2000'  => 350.00,
+        '2200'  => 400.00,
+        '2400'  => 400.00,
+        '2500'  => 400.00,
+        '2700'  => 400.00,
+        '5000'  => 800.00,
+        '10000' => 1600.00,
     ];
 
     /** Default supported tier sizes, in litres. Saved prices can override this list. */
-    public const VOLUME_TIERS = [500, 1000, 2000, 3000, 5000, 10000];
+    public const VOLUME_TIERS = [1000, 2000, 2200, 2400, 2500, 2700, 5000, 10000];
 
     protected $fillable = [
         'platform_fee',         // legacy (kept for back-compat; no longer used in calcs)
@@ -49,6 +52,7 @@ class PlatformSetting extends Model
      * @return array{
      *   delivery_prices: array<string, float>,
      *   volume_tiers: int[],
+     *   price_list_categories: array<int, array{id:int|null,name:string,prices:array<int,array{id:int|null,quantity:string,quantity_liters:int|null,price:float}>}>,
      *   commission_percent: float,
      *   payfast_enabled: bool,
      *   payfast_disabled_message: string,
@@ -59,11 +63,13 @@ class PlatformSetting extends Model
     public static function getSnapshot(): array
     {
         $row = static::first();
-        $prices = self::normaliseDeliveryPrices($row?->delivery_prices);
+        $categories = self::getPriceListCategories();
+        $prices = self::pricesFromCategories($categories) ?: self::normaliseDeliveryPrices($row?->delivery_prices);
 
         return [
             'delivery_prices' => $prices,
             'volume_tiers' => self::tiersFromPrices($prices),
+            'price_list_categories' => $categories,
             'commission_percent' => (float) ($row?->commission_percent ?? self::DEFAULT_COMMISSION_PERCENT),
             'payfast_enabled' => (bool) ($row?->payfast_enabled ?? false),
             'payfast_disabled_message' => $row?->payfast_disabled_message
@@ -174,6 +180,11 @@ class PlatformSetting extends Model
      */
     public static function getDeliveryPrices(): array
     {
+        $prices = self::pricesFromCategories(self::getPriceListCategories());
+        if ($prices !== []) {
+            return $prices;
+        }
+
         return self::normaliseDeliveryPrices(static::first()?->delivery_prices);
     }
 
@@ -219,6 +230,20 @@ class PlatformSetting extends Model
 
         ksort($clean, SORT_NUMERIC);
 
+        if (Schema::hasTable('price_list_categories') && Schema::hasTable('prices')) {
+            $category = PriceListCategory::query()
+                ->firstOrCreate(['name' => 'Local Water Supplies']);
+
+            $category->prices()->delete();
+            foreach ($clean as $litres => $price) {
+                $category->prices()->create([
+                    'quantity' => "{$litres}L",
+                    'quantity_liters' => (int) $litres,
+                    'price' => $price,
+                ]);
+            }
+        }
+
         $row = static::first();
         if ($row) {
             $row->update(['delivery_prices' => $clean]);
@@ -230,6 +255,39 @@ class PlatformSetting extends Model
         }
 
         self::clearPublicPricingCache();
+    }
+
+    /**
+     * Customer/admin-facing price groups. Falls back to defaults while the
+     * new grouped pricing tables are not installed yet.
+     *
+     * @return array<int, array{id:int|null,name:string,prices:array<int,array{id:int|null,quantity:string,quantity_liters:int|null,price:float}>}>
+     */
+    public static function getPriceListCategories(): array
+    {
+        if (!Schema::hasTable('price_list_categories') || !Schema::hasTable('prices')) {
+            return self::defaultPriceListCategories();
+        }
+
+        $categories = PriceListCategory::with('prices')
+            ->orderBy('id')
+            ->get()
+            ->map(static function (PriceListCategory $category): array {
+                return [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'prices' => $category->prices->map(static fn (Price $price): array => [
+                        'id' => $price->id,
+                        'quantity' => $price->quantity,
+                        'quantity_liters' => $price->quantity_liters,
+                        'price' => (float) $price->price,
+                    ])->values()->all(),
+                ];
+            })
+            ->values()
+            ->all();
+
+        return $categories !== [] ? $categories : self::defaultPriceListCategories();
     }
 
     // ─── Commission helper ───────────────────────────────────────────────────
@@ -288,6 +346,52 @@ class PlatformSetting extends Model
         }
 
         return $out ?: self::DEFAULT_DELIVERY_PRICES;
+    }
+
+    /**
+     * @return array<int, array{id:null,name:string,prices:array<int,array{id:null,quantity:string,quantity_liters:int|null,price:float}>}>
+     */
+    private static function defaultPriceListCategories(): array
+    {
+        return array_map(
+            static fn (array $category): array => [
+                'id' => null,
+                'name' => $category['name'],
+                'prices' => array_map(
+                    static fn (array $price): array => [
+                        'id' => null,
+                        'quantity' => $price['quantity'],
+                        'quantity_liters' => $price['quantity_liters'],
+                        'price' => (float) $price['price'],
+                    ],
+                    $category['prices']
+                ),
+            ],
+            PriceListCategory::DEFAULT_GROUPS
+        );
+    }
+
+    /**
+     * Flatten grouped prices into the old numeric map for legacy consumers.
+     *
+     * @param array<int, array{name:string,prices:array<int,array{quantity_liters:int|null,price:float}>}> $categories
+     * @return array<string, float>
+     */
+    private static function pricesFromCategories(array $categories): array
+    {
+        $out = [];
+        foreach ($categories as $category) {
+            foreach ($category['prices'] as $price) {
+                $litres = $price['quantity_liters'] ?? null;
+                if ($litres !== null && $litres > 0 && !isset($out[(string) $litres])) {
+                    $out[(string) $litres] = (float) $price['price'];
+                }
+            }
+        }
+
+        ksort($out, SORT_NUMERIC);
+
+        return $out;
     }
 
     /**

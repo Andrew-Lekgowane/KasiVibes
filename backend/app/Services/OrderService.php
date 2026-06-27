@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\OrderStatusLog;
 use App\Models\PlatformSetting;
+use App\Models\PriceListCategory;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,7 +27,8 @@ class OrderService
      * `quantity_liters` and `price` hold the totals.
      *
      * @param  array{
-     *   items: array<array{quantity_liters: int}>,
+     *   price_list_category_id: int,
+     *   items: array<array{price_id: int}>,
      *   delivery_type: string,
      *   scheduled_at?: string|null,
      *   address: string,
@@ -40,27 +42,30 @@ class OrderService
     public function create(User $customer, array $data): Order
     {
         $rawItems = $data['items'];
+        $category = PriceListCategory::with('prices')->findOrFail((int) $data['price_list_category_id']);
         $lineItems   = [];
         $totalQty    = 0;
         $totalPrice  = 0.0;
 
         foreach ($rawItems as $i => $item) {
-            $qty   = (int) $item['quantity_liters'];
-            $price = PlatformSetting::getPriceFor($qty);
+            $priceEntry = $category->prices->firstWhere('id', (int) $item['price_id']);
 
-            if ($price === null) {
-                $available = array_keys(PlatformSetting::getDeliveryPrices());
+            if (!$priceEntry) {
                 throw ValidationException::withMessages([
-                    "items.{$i}.quantity_liters" => [
-                        "No price is configured for {$qty} litres. Available sizes: "
-                            . implode(', ', $available) . ' litres.',
-                    ],
+                    "items.{$i}.price_id" => ['The selected size does not belong to the selected price list.'],
                 ]);
             }
 
+            $qty = $priceEntry->quantity_liters !== null ? (int) $priceEntry->quantity_liters : 0;
+            $price = (float) $priceEntry->price;
+
             $lineItems[] = [
-                'quantity_liters' => $qty,
-                'price'           => $price,
+                'price_id' => $priceEntry->id,
+                'price_list_category_id' => $category->id,
+                'price_list_category_name' => $category->name,
+                'quantity_label' => $priceEntry->quantity,
+                'quantity_liters' => $priceEntry->quantity_liters,
+                'price' => $price,
             ];
             $totalQty   += $qty;
             $totalPrice += $price;
@@ -89,6 +94,8 @@ class OrderService
 
         $order = Order::create([
             'customer_id'     => $customer->id,
+            'price_list_category_id' => $category->id,
+            'price_list_category_name' => $category->name,
             'quantity_liters' => $totalQty,
             'delivery_type'   => $data['delivery_type'],
             'scheduled_at'    => $data['scheduled_at'] ?? null,
@@ -120,6 +127,7 @@ class OrderService
      * @return array{
      *   prices: array<string,float>,
      *   tiers: int[],
+     *   price_list_categories: array<int,array>,
      *   commission_percent: float,
      *   customer_payfast_enabled: bool,
      *   customer_payfast_disabled_message: string
@@ -136,6 +144,7 @@ class OrderService
                 return [
                     'prices' => $settings['delivery_prices'],
                     'tiers' => $settings['volume_tiers'],
+                    'price_list_categories' => $settings['price_list_categories'],
                     'commission_percent' => $settings['commission_percent'],
                     'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
                     'customer_payfast_disabled_message' => $settings['customer_payfast_disabled_message'],

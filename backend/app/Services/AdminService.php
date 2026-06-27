@@ -6,9 +6,11 @@ use App\Models\DriverProfile;
 use App\Models\Order;
 use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
+use App\Models\PriceListCategory;
 use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -404,6 +406,121 @@ class AdminService
     }
 
     /**
+     * Replace the grouped customer-facing price list catalogue.
+     *
+     * @param array<int, array{id?: int|string|null, name?: string|null, prices?: array<int, array{quantity?: string|null, price?: float|int|string|null}>}> $categories
+     * @throws ValidationException
+     */
+    public function updatePriceListCategories(array $categories): array
+    {
+        if ($categories === []) {
+            throw ValidationException::withMessages([
+                'price_list_categories' => ['Add at least one price list category.'],
+            ]);
+        }
+
+        $cleanCategories = [];
+        $seenNames = [];
+
+        foreach ($categories as $categoryIndex => $category) {
+            $name = trim((string) ($category['name'] ?? ''));
+            if ($name === '') {
+                throw ValidationException::withMessages([
+                    "price_list_categories.{$categoryIndex}.name" => ['Every price list category needs a name.'],
+                ]);
+            }
+
+            $nameKey = strtolower($name);
+            if (isset($seenNames[$nameKey])) {
+                throw ValidationException::withMessages([
+                    "price_list_categories.{$categoryIndex}.name" => ["The price list category \"{$name}\" is duplicated."],
+                ]);
+            }
+            $seenNames[$nameKey] = true;
+
+            $prices = $category['prices'] ?? [];
+            if (!is_array($prices) || $prices === []) {
+                throw ValidationException::withMessages([
+                    "price_list_categories.{$categoryIndex}.prices" => ["Add at least one price under {$name}."],
+                ]);
+            }
+
+            $cleanPrices = [];
+            $seenQuantities = [];
+            foreach ($prices as $priceIndex => $row) {
+                $quantity = trim((string) ($row['quantity'] ?? ''));
+                if ($quantity === '') {
+                    throw ValidationException::withMessages([
+                        "price_list_categories.{$categoryIndex}.prices.{$priceIndex}.quantity" => ['Every price row needs a quantity label.'],
+                    ]);
+                }
+
+                $quantityKey = strtolower($quantity);
+                if (isset($seenQuantities[$quantityKey])) {
+                    throw ValidationException::withMessages([
+                        "price_list_categories.{$categoryIndex}.prices.{$priceIndex}.quantity" => ["{$quantity} is duplicated under {$name}."],
+                    ]);
+                }
+                $seenQuantities[$quantityKey] = true;
+
+                if (!array_key_exists('price', $row) || !is_numeric($row['price']) || (float) $row['price'] < 0) {
+                    throw ValidationException::withMessages([
+                        "price_list_categories.{$categoryIndex}.prices.{$priceIndex}.price" => ["Enter a valid non-negative price for {$quantity}."],
+                    ]);
+                }
+
+                $cleanPrices[] = [
+                    'quantity' => $quantity,
+                    'quantity_liters' => $this->litresFromQuantity($quantity),
+                    'price' => (float) $row['price'],
+                ];
+            }
+
+            $cleanCategories[] = [
+                'id' => isset($category['id']) && is_numeric($category['id']) ? (int) $category['id'] : null,
+                'name' => $name,
+                'prices' => $cleanPrices,
+            ];
+        }
+
+        DB::transaction(function () use ($cleanCategories): void {
+            $keepCategoryIds = [];
+
+            foreach ($cleanCategories as $categoryPayload) {
+                $category = $categoryPayload['id']
+                    ? PriceListCategory::query()->find($categoryPayload['id'])
+                    : null;
+
+                if ($category) {
+                    $category->update(['name' => $categoryPayload['name']]);
+                } else {
+                    $category = PriceListCategory::query()->create(['name' => $categoryPayload['name']]);
+                }
+
+                $keepCategoryIds[] = $category->id;
+                $category->prices()->delete();
+
+                foreach ($categoryPayload['prices'] as $pricePayload) {
+                    $category->prices()->create($pricePayload);
+                }
+            }
+
+            PriceListCategory::query()
+                ->whereNotIn('id', $keepCategoryIds)
+                ->delete();
+        });
+
+        PlatformSetting::clearPublicPricingCache();
+
+        return [
+            'message' => 'Price list categories updated.',
+            'price_list_categories' => PlatformSetting::getPriceListCategories(),
+            'delivery_prices' => PlatformSetting::getDeliveryPrices(),
+            'volume_tiers' => PlatformSetting::getVolumeTiers(),
+        ];
+    }
+
+    /**
      * Update the admin commission percent.
      *
      * @throws ValidationException
@@ -454,6 +571,15 @@ class AdminService
             'customer_payfast_disabled_message' => PlatformSetting::getCustomerPayfastDisabledMessage(),
             'message' => $enabled ? 'Customer PayFast payments enabled.' : 'Customer PayFast payments disabled.',
         ];
+    }
+
+    private function litresFromQuantity(string $quantity): ?int
+    {
+        if (preg_match('/^\s*(\d+)\s*l?\s*$/i', $quantity, $matches)) {
+            return (int) $matches[1];
+        }
+
+        return null;
     }
 
     /**

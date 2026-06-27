@@ -172,12 +172,13 @@ class AdminController extends Controller
     }
 
     /**
-     * Update global settings. Accepts either delivery_prices, commission_percent,
-     * or both in one call.
+     * Update global settings. Accepts grouped price lists, legacy delivery_prices,
+     * commission_percent, or payment availability fields in one call.
      *
      * Payload shape:
      *   {
-     *     "delivery_prices": {"500": 50, "1000": 90, ...},   // optional
+     *     "price_list_categories": [{"name": "Local Water Supplies", "prices": [...]}],
+     *     "delivery_prices": {"500": 50, "1000": 90, ...},   // legacy optional
      *     "commission_percent": 12.5,                          // optional
      *     "payfast_enabled": true,                             // optional
      *     "payfast_disabled_message": "Maintenance message",    // optional
@@ -191,6 +192,10 @@ class AdminController extends Controller
 
         try {
             $response = [];
+
+            if (array_key_exists('price_list_categories', $validated)) {
+                $response += $this->adminService->updatePriceListCategories($validated['price_list_categories']);
+            }
 
             if (array_key_exists('delivery_prices', $validated)) {
                 $response += $this->adminService->updateDeliveryPrices($validated['delivery_prices']);
@@ -218,7 +223,7 @@ class AdminController extends Controller
 
             if ($response === []) {
                 return response()->json([
-                    'message' => 'Nothing to update. Provide delivery_prices, commission_percent, or PayFast settings.',
+                    'message' => 'Nothing to update. Provide price_list_categories, delivery_prices, commission_percent, or PayFast settings.',
                 ], 422);
             }
 
