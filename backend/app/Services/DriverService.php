@@ -7,7 +7,7 @@ use App\Models\Order;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 
 class DriverService
@@ -49,7 +49,7 @@ class DriverService
 
         // ── Progressive payment policy ──────────────────────────────────
         // If the driver's outstanding balance has reached their minimum
-        // threshold (R100 for <5 payments, R200 thereafter) or they are
+        // threshold (R50 for <5 payments, R200 thereafter) or they are
         // otherwise blocked, they cannot take on new work until paid up.
         // Logic lives entirely in DriverPolicyService — we just ask.
         $this->driverPolicy->assertCanReceiveOrder($driver);

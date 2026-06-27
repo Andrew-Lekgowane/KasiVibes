@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * Business rules
  * --------------
  *   1. Threshold tiers
- *        - payment_count <  5 → minimum payable threshold = R100
+ *        - payment_count <  5 → minimum payable threshold = R50
  *        - payment_count >= 5 → minimum payable threshold = R200
  *
  *   2. A driver whose outstanding_balance has reached (>=) the threshold
@@ -34,7 +34,7 @@ use Illuminate\Validation\ValidationException;
 class DriverPolicyService
 {
     /** Threshold for drivers with fewer than PAYMENT_COUNT_TIER_UP payments. */
-    public const THRESHOLD_NEW_DRIVER = 100.00;
+    public const THRESHOLD_NEW_DRIVER = 50.00;
 
     /** Threshold for established drivers (PAYMENT_COUNT_TIER_UP+ payments). */
     public const THRESHOLD_ESTABLISHED_DRIVER = 200.00;
