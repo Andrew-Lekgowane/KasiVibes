@@ -8,7 +8,9 @@ use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\DriverController;
+use App\Http\Controllers\DriverLocationController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\OrderTrackingController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SupportController;
@@ -64,6 +66,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/push/subscriptions',            [PushSubscriptionController::class, 'store']);
     Route::delete('/push/subscriptions',          [PushSubscriptionController::class, 'destroy']);
 
+    Route::get('/orders/{order}/tracking',        [OrderTrackingController::class, 'show']);
+
     // ─── Customer ───────────────────────────────────────────────────────────
     Route::middleware('role:customer')->group(function () {
         Route::post('/orders',          [OrderController::class, 'store']);
@@ -83,6 +87,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/driver/orders/{order}/release',   [DriverController::class, 'releaseOrder']);
             Route::post('/driver/orders/{order}/confirm-delivery', [DriverController::class, 'confirmDelivery']);
             Route::patch('/driver/orders/{order}/status',   [DriverController::class, 'updateStatus']);
+            Route::post('/driver/location',                  [DriverLocationController::class, 'store']);
 
             // Earnings (pricing is global now — read via GET /pricing)
             Route::get('/driver/earnings',                  [DriverController::class, 'getEarnings']);

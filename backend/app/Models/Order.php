@@ -91,6 +91,11 @@ class Order extends Model
         return $this->hasMany(OrderStatusLog::class)->orderBy('created_at', 'desc');
     }
 
+    public function activeDriverLocation()
+    {
+        return $this->hasOne(ActiveDriverLocation::class);
+    }
+
     public function scopePending($query)
     {
         return $query->where('status', self::STATUS_PENDING);

@@ -14,6 +14,8 @@ interface OrderCardProps {
   showNavigation?: boolean
   /** Shows created time with the date for driver-facing order lists. */
   showCreatedTime?: boolean
+  /** Shows a link to live tracking after the driver starts delivery. */
+  showTrackingLink?: boolean
 }
 
 function getGoogleMapsUrl(destinationLat: number, destinationLng: number, originLat?: number, originLng?: number): string {
@@ -48,6 +50,7 @@ export function OrderCard({
   linkToDetail = false,
   showNavigation = false,
   showCreatedTime = false,
+  showTrackingLink = false,
 }: OrderCardProps): React.JSX.Element {
   const destinationLat = order.lat != null ? Number(order.lat) : null
   const destinationLng = order.lng != null ? Number(order.lng) : null
@@ -69,8 +72,12 @@ export function OrderCard({
   const canRevealExactLocation = showNavigation && order.status === 'in_progress'
   const canNavigate = canRevealExactLocation && hasDestination
   const canShowCustomerName = Boolean(order.customer && (linkToDetail || order.status === 'in_progress'))
+  const canTrack = showTrackingLink
+    && Boolean(order.driver_id)
+    && order.status === 'in_progress'
   
   const detailUrl = linkToDetail ? `/customer/orders/${order.id}` : null
+  const trackingUrl = canTrack ? `/customer/orders/${order.id}/tracking` : null
 
   function openGoogleMaps(): void {
     if (!canNavigate || destinationLat === null || destinationLng === null) return
@@ -157,7 +164,7 @@ export function OrderCard({
         </div>
       </div>
 
-      {(canNavigate || actions || detailUrl) && (
+      {(canNavigate || actions || detailUrl || trackingUrl) && (
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {canNavigate && (
             <button
@@ -174,6 +181,14 @@ export function OrderCard({
               className="inline-flex w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition sm:w-auto"
             >
               View
+            </Link>
+          )}
+          {trackingUrl && (
+            <Link
+              href={trackingUrl}
+              className="inline-flex w-full items-center justify-center rounded-lg border border-water-200 bg-water-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-water-700 sm:w-auto"
+            >
+              Track Driver
             </Link>
           )}
           {actions}

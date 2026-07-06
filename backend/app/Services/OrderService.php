@@ -20,6 +20,7 @@ class OrderService
     public function __construct(
         private readonly DriverPolicyService $driverPolicy,
         private readonly OrderNotificationService $orderNotifications,
+        private readonly DriverTrackingService $tracking,
     ) {}
 
     /**
@@ -321,6 +322,7 @@ class OrderService
             $customer->id,
             $note ?? 'Cancelled by customer'
         );
+        $this->tracking->stopTrackingOrder($order);
 
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
     }

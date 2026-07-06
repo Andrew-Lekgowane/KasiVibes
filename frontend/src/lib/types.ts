@@ -240,6 +240,46 @@ export interface PushSubscriptionPayload {
   contentEncoding?: string
 }
 
+export interface TrackingPoint {
+  latitude: number | null
+  longitude: number | null
+  updated_at?: string | null
+  is_stale?: boolean
+  address?: string | null
+}
+
+export interface TrackingEstimate {
+  seconds: number
+  minutes: number
+  text: string
+  source: 'osrm' | 'fallback' | string
+}
+
+export interface TrackingDistance {
+  meters: number
+  kilometers: number
+  text: string
+  source: 'osrm' | 'fallback' | string
+}
+
+export interface OrderTrackingResponse {
+  order_id: number
+  status: OrderStatus
+  is_tracking_active: boolean
+  next_refresh_seconds: number
+  driver: Pick<User, 'id' | 'name' | 'phone'> | null
+  driver_location: TrackingPoint | null
+  customer_location: TrackingPoint
+  eta: TrackingEstimate | null
+  distance: TrackingDistance | null
+}
+
+export interface UpdateDriverLocationPayload {
+  order_id: number
+  latitude: number
+  longitude: number
+}
+
 // ─── API request payloads ────────────────────────────────────────────────────
 
 export interface RegisterPayload {

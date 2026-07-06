@@ -4,6 +4,7 @@ import React, { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
+import { DriverLocationReporter } from '@/components/tracking/DriverLocationReporter'
 
 export default function DriverLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -17,5 +18,10 @@ export default function DriverLayout({ children }: { children: React.ReactNode }
 
   if (loading || !user) return <PageLoader />
 
-  return <>{children}</>
+  return (
+    <>
+      <DriverLocationReporter />
+      {children}
+    </>
+  )
 }

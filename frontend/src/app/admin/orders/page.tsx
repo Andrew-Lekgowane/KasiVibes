@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useAuth } from '@/context/AuthContext'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { EmptyState } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -221,13 +222,17 @@ function OrderRowActions({
   onView,
   onOverride,
   onAssign,
+  onTrack,
   onCancel,
+  canTrack,
 }: {
   order: Order
   onView: () => void
   onOverride: () => void
   onAssign: () => void
+  onTrack: () => void
   onCancel: () => void
+  canTrack: boolean
 }) {
   const active = !['delivered', 'cancelled'].includes(order.status)
 
@@ -250,6 +255,13 @@ function OrderRowActions({
       hidden: !active,
       icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>,
       onClick: onAssign,
+    },
+    {
+      label: 'Track Driver',
+      variant: 'secondary' as const,
+      hidden: !canTrack || !order.driver || order.status !== 'in_progress',
+      icon: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>,
+      onClick: onTrack,
     },
     {
       label: 'Cancel Order',
@@ -282,6 +294,7 @@ function OrderRowActions({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminOrdersPage(): React.JSX.Element {
+  const { user } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -382,6 +395,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
   const orders = data?.data ?? []
   const visibleOrderIds = orders.map((order) => order.id)
   const selectedOrderCount = selectedOrderIds.length
+  const canTrackOrders = user?.admin_type === 'Super Admin'
   const allVisibleSelected = visibleOrderIds.length > 0 && visibleOrderIds.every((id) => selectedOrderIds.includes(id))
   const someVisibleSelected = !allVisibleSelected && visibleOrderIds.some((id) => selectedOrderIds.includes(id))
 
@@ -551,7 +565,9 @@ export default function AdminOrdersPage(): React.JSX.Element {
                       onView={() => setViewOrderId(order.id)}
                       onOverride={() => openOverride(order)}
                       onAssign={() => setAssignOrder(order)}
+                      onTrack={() => router.push(`/admin/orders/${order.id}/tracking`)}
                       onCancel={() => setCancelOrder(order)}
+                      canTrack={canTrackOrders}
                     />
                   </TableCell>
                 </TableRow>

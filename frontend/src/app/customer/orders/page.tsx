@@ -74,6 +74,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
                   key={order.id}
                   order={order}
                   linkToDetail
+                  showTrackingLink
                   actions={
                     ['in_progress', 'delivered'].includes(order.status) && !order.customer_delivery_confirmed_at ? (
                       <Button size="sm" onClick={() => setDeliveryOrderId(order.id)}>

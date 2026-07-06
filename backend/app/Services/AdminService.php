@@ -20,6 +20,7 @@ class AdminService
     public function __construct(
         private readonly OrderService $orderService,
         private readonly DriverPolicyService $driverPolicy,
+        private readonly DriverTrackingService $tracking,
     ) {}
 
     /**
@@ -211,6 +212,10 @@ class AdminService
 
         $this->orderService->logStatus($order, $status, $admin->id, $note ?? 'Admin override');
 
+        if (in_array($status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED, Order::STATUS_PENDING], true)) {
+            $this->tracking->stopTrackingOrder($order);
+        }
+
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
     }
 
@@ -343,6 +348,7 @@ class AdminService
         $order->update($updates);
 
         $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Assigned by admin');
+        $this->tracking->stopTrackingOrder($order);
 
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
     }

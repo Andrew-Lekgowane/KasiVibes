@@ -15,6 +15,7 @@ class DriverService
     public function __construct(
         private readonly OrderService $orderService,
         private readonly DriverPolicyService $driverPolicy,
+        private readonly DriverTrackingService $tracking,
     ) {}
 
     /**
@@ -177,6 +178,7 @@ class DriverService
             'Delivery confirmed by driver'
         );
 
+        $this->tracking->stopTrackingOrder($order);
         $this->driverPolicy->recomputeDriverState($driver);
 
         return $this->hideProtectedDeliveryDetailsForOrder(
@@ -228,6 +230,7 @@ class DriverService
         ]);
 
         $this->orderService->logStatus($order, Order::STATUS_PENDING, $driver->id, 'Order released by driver');
+        $this->tracking->stopTrackingDriverOrder($driver, $order);
 
         return $this->hideProtectedDeliveryDetailsForOrder(
             $order->load(['customer', 'statusLogs.changedBy'])

@@ -83,4 +83,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(PushSubscription::class);
     }
+
+    public function activeDriverLocations()
+    {
+        return $this->hasMany(ActiveDriverLocation::class, 'driver_id');
+    }
 }

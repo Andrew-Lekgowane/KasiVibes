@@ -27,6 +27,7 @@ import type {
   PushPublicKeyResponse,
   PushDiagnosticsResponse,
   PushSubscriptionPayload,
+  OrderTrackingResponse,
   PublicPricing,
   RecoveryAccountPayload,
   RecoveryAccountResponse,
@@ -34,6 +35,7 @@ import type {
   ResetPasswordPayload,
   SupportPriority,
   SupportTicket,
+  UpdateDriverLocationPayload,
   UpdateOrderStatusPayload,
   UpdateProfilePayload,
   User,
@@ -83,6 +85,12 @@ let publicPricingRequest: Promise<PublicPricing> | null = null
 function clearPublicPricingCache(): void {
   publicPricingCache = null
   publicPricingRequest = null
+}
+
+function emitDriverOrdersChanged(): void {
+  if (typeof window === 'undefined') return
+
+  window.dispatchEvent(new Event('waterdrops:driver-orders-changed'))
 }
 
 function getPublicPricing(force = false): Promise<PublicPricing> {
@@ -169,6 +177,9 @@ export const orderApi = {
   getById: (id: number): Promise<Order> =>
     api.get<Order>(`/orders/${id}`).then((r) => r.data),
 
+  tracking: (orderId: number): Promise<OrderTrackingResponse> =>
+    api.get<OrderTrackingResponse>(`/orders/${orderId}/tracking`).then((r) => r.data),
+
   cancel: (orderId: number): Promise<Order> =>
     api.post<Order>(`/orders/${orderId}/cancel`).then((r) => r.data),
 
@@ -190,16 +201,31 @@ export const driverApi = {
       .then((r) => r.data),
 
   acceptOrder: (orderId: number): Promise<Order> =>
-    api.post<Order>(`/driver/orders/${orderId}/accept`).then((r) => r.data),
+    api.post<Order>(`/driver/orders/${orderId}/accept`).then((r) => {
+      emitDriverOrdersChanged()
+      return r.data
+    }),
 
   releaseOrder: (orderId: number): Promise<Order> =>
-    api.post<Order>(`/driver/orders/${orderId}/release`).then((r) => r.data),
+    api.post<Order>(`/driver/orders/${orderId}/release`).then((r) => {
+      emitDriverOrdersChanged()
+      return r.data
+    }),
 
   confirmDelivery: (orderId: number): Promise<Order> =>
-    api.post<Order>(`/driver/orders/${orderId}/confirm-delivery`).then((r) => r.data),
+    api.post<Order>(`/driver/orders/${orderId}/confirm-delivery`).then((r) => {
+      emitDriverOrdersChanged()
+      return r.data
+    }),
 
   updateStatus: (orderId: number, payload: UpdateOrderStatusPayload): Promise<Order> =>
-    api.patch<Order>(`/driver/orders/${orderId}/status`, payload).then((r) => r.data),
+    api.patch<Order>(`/driver/orders/${orderId}/status`, payload).then((r) => {
+      emitDriverOrdersChanged()
+      return r.data
+    }),
+
+  updateLocation: (payload: UpdateDriverLocationPayload): Promise<{ message: string; tracking: OrderTrackingResponse }> =>
+    api.post<{ message: string; tracking: OrderTrackingResponse }>('/driver/location', payload).then((r) => r.data),
 
   getEarnings: (): Promise<DriverEarnings> =>
     api.get<DriverEarnings>('/driver/earnings').then((r) => r.data),

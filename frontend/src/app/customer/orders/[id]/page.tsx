@@ -160,6 +160,15 @@ export default function OrderDetailPage(): React.JSX.Element {
                 Confirm Delivery
               </Button>
             )}
+            {order.driver_id && order.status === 'in_progress' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => router.push(`/customer/orders/${order.id}/tracking`)}
+              >
+                Track Driver
+              </Button>
+            )}
           </div>
         </div>
 
