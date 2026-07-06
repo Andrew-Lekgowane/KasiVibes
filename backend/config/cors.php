@@ -1,5 +1,23 @@
 <?php
 
+$configuredOrigins = array_merge(
+    [env('FRONTEND_URL')],
+    explode(',', (string) env('FRONTEND_URLS', '')),
+);
+
+$allowedOrigins = array_values(array_unique(array_filter(array_map(
+    static fn (?string $origin): ?string => $origin !== null ? rtrim(trim($origin), '/') : null,
+    array_merge($configuredOrigins, [
+        'http://localhost:3000',
+        'http://localhost:3004',
+        'http://127.0.0.1:3000',
+        'http://127.0.0.1:3004',
+        'https://waterdrops.co.za',
+        'https://www.waterdrops.co.za',
+        'https://water-drop.vercel.app',
+    ]),
+))));
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -11,26 +29,11 @@ return [
 
     'allowed_methods' => ['*'],
 
-    // 'allowed_origins' => array_values(array_unique(array_filter([
-    //     env('FRONTEND_URL', 'http://localhost:3000'),
-    //     'http://localhost:3000',
-    //     'http://localhost:3004',
-    //     'http://127.0.0.1:3000',
-    //     'http://127.0.0.1:3004',
-    // ]))),
-'allowed_origins' => array_values(array_unique(array_filter([
-    env('FRONTEND_URL', 'http://localhost:3000'),
+    'allowed_origins' => $allowedOrigins,
 
-    'http://localhost:3000',
-    'http://localhost:3004',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:3004',
-
-    'https://waterdrops.co.za',
-    'https://www.waterdrops.co.za',
-    'https://your-vercel-app.vercel.app',
-]))),
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => [
+        '#^https://water-drop(?:-[a-z0-9-]+)?\.vercel\.app$#',
+    ],
 
     'allowed_headers' => ['*'],
 

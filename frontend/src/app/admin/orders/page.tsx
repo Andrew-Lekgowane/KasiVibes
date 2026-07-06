@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { EmptyState } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -281,8 +282,12 @@ function OrderRowActions({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminOrdersPage(): React.JSX.Element {
+  const pathname = usePathname()
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [data,         setData]         = useState<PaginatedResponse<Order> | null>(null)
   const [loading,      setLoading]      = useState<boolean>(true)
+  const [loadError,    setLoadError]    = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [search,       setSearch]       = useState<string>('')
   const [page,         setPage]         = useState<number>(1)
@@ -302,8 +307,11 @@ export default function AdminOrdersPage(): React.JSX.Element {
     try {
       const result = await adminApi.orders({ status: statusFilter || undefined, search: search || undefined, page })
       setData(result)
+      setLoadError(null)
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      const message = getErrorMessage(err)
+      setLoadError(message)
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -311,6 +319,15 @@ export default function AdminOrdersPage(): React.JSX.Element {
 
   useEffect(() => { void fetchOrders() }, [fetchOrders])
   useEffect(() => { setSelectedOrderIds([]) }, [statusFilter, search, page])
+  useEffect(() => {
+    const orderParam = searchParams.get('order')
+    if (!orderParam) return
+
+    const orderId = Number(orderParam)
+    if (Number.isInteger(orderId) && orderId > 0) {
+      setViewOrderId(orderId)
+    }
+  }, [searchParams])
 
   function openOverride(order: Order) { setOverrideOrder(order); setNewStatus(order.status) }
 
@@ -405,11 +422,33 @@ export default function AdminOrdersPage(): React.JSX.Element {
     setBulkCancelOrders(selected)
   }
 
+  function closeOrderDetail(): void {
+    setViewOrderId(null)
+
+    if (!searchParams.has('order')) return
+
+    const nextParams = new URLSearchParams(searchParams.toString())
+    nextParams.delete('order')
+    const query = nextParams.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }
+
   return (
     <DashboardLayout title="Manage Orders">
       <div className="space-y-4">
         {loading ? (
           <PageLoader />
+        ) : loadError ? (
+          <EmptyState
+            emoji="!"
+            title="Orders could not be loaded"
+            description={loadError}
+            action={(
+              <Button size="sm" onClick={() => void fetchOrders()}>
+                Retry
+              </Button>
+            )}
+          />
         ) : orders.length === 0 ? (
           <EmptyState emoji="📋" title="No orders found" description="Try changing the status filter or search." />
         ) : (
@@ -522,7 +561,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
         )}
       </div>
 
-      {viewOrderId !== null && <OrderDetailModal orderId={viewOrderId} onClose={() => setViewOrderId(null)} />}
+      {viewOrderId !== null && <OrderDetailModal orderId={viewOrderId} onClose={closeOrderDetail} />}
 
       <Modal open={!!overrideOrder} onClose={() => setOverrideOrder(null)} title={`Override Order #${overrideOrder?.id}`}>
         <div className="space-y-4">

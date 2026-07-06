@@ -1,0 +1,18 @@
+{
+  "name": "WaterDrops",
+  "short_name": "WaterDrops",
+  "description": "Order, deliver, and track fresh water locally.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F0F9FF",
+  "theme_color": "#0A69F2",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "64x64",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

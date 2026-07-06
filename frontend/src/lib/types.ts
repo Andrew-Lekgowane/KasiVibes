@@ -187,6 +187,59 @@ export interface PublicPricing {
   customer_payfast_disabled_message: string
 }
 
+export interface AppNotificationData {
+  type: string
+  title?: string
+  body?: string
+  url?: string
+  order_id?: number
+  customer_id?: number
+  created_at?: string | null
+  [key: string]: unknown
+}
+
+export interface AppNotification {
+  readonly id: string
+  type: string
+  notifiable_type: string
+  notifiable_id: number
+  data: AppNotificationData
+  read_at: string | null
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+export interface PushPublicKeyResponse {
+  configured: boolean
+  public_key: string | null
+}
+
+export interface PushDiagnosticsResponse {
+  user_id: number
+  user_role: UserRole
+  admin_type?: string | null
+  tables: {
+    notifications: boolean
+    push_subscriptions: boolean
+  }
+  vapid: {
+    configured: boolean
+    has_public_key: boolean
+    has_private_key: boolean
+    has_subject: boolean
+    subject?: string | null
+  }
+  active_subscriptions: number
+  order_created_admin_types: string[]
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string
+  expirationTime?: number | null
+  keys: { p256dh: string; auth: string }
+  contentEncoding?: string
+}
+
 // ─── API request payloads ────────────────────────────────────────────────────
 
 export interface RegisterPayload {

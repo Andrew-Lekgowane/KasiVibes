@@ -11,12 +11,15 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
     public function __construct(
         private readonly DriverPolicyService $driverPolicy,
+        private readonly OrderNotificationService $orderNotifications,
     ) {}
 
     /**
@@ -117,7 +120,35 @@ class OrderService
 
         $this->logStatus($order, Order::STATUS_PENDING, $customer->id, 'Order created');
 
-        return $order->load(['customer', 'statusLogs.changedBy']);
+        $order->load(['customer', 'statusLogs.changedBy']);
+
+        DB::afterCommit(function () use ($order): void {
+            $this->logNotificationStage('order.after_commit', [
+                'order_id' => $order->id,
+            ]);
+
+            app()->terminating(function () use ($order): void {
+                $freshOrder = $order->fresh(['customer']) ?? $order;
+                $this->logNotificationStage('order.terminating_dispatch', [
+                    'order_id' => $freshOrder->id,
+                ]);
+                $this->orderNotifications->orderCreated($freshOrder);
+            });
+        });
+
+        return $order;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function logNotificationStage(string $stage, array $context = []): void
+    {
+        if (!config('notifications.logging.enabled')) {
+            return;
+        }
+
+        Log::info('Notifications: ' . $stage, $context);
     }
 
     /**

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider } from '@/context/AuthContext'
+import { NotificationManager } from '@/components/notifications/NotificationManager'
 import './globals.css'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
@@ -8,6 +9,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 export const metadata: Metadata = {
   title: 'WaterDrops — Water Delivered Easy',
   description: 'Order, deliver, and track fresh water locally.',
+  manifest: '/manifest.webmanifest',
   metadataBase: new URL(siteUrl),
   icons: {
     icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
@@ -42,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="antialiased bg-water-50 text-navy-950">
         <AuthProvider>
           {children}
+          <NotificationManager />
           <Toaster
             position="top-right"
             toastOptions={{

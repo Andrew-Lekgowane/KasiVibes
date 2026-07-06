@@ -6,9 +6,11 @@ use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminAuditLogController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\DriverController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SupportController;
 use App\Support\AdminPermissions;
 
@@ -50,6 +52,17 @@ Route::middleware('auth:sanctum')->group(function () {
     // ─── Support tickets (any authenticated role) ────────────────────────────
     Route::post('/support',      [SupportController::class, 'store']);
     Route::get('/support/my',    [SupportController::class, 'myTickets']);
+
+    // Notifications and device push subscriptions
+    Route::get('/notifications',                  [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count',     [NotificationController::class, 'unreadCount']);
+    Route::patch('/notifications/read-all',       [NotificationController::class, 'markAllRead']);
+    Route::patch('/notifications/{notificationId}/read', [NotificationController::class, 'markRead']);
+
+    Route::get('/push/public-key',                [PushSubscriptionController::class, 'publicKey']);
+    Route::get('/push/diagnostics',               [PushSubscriptionController::class, 'diagnostics']);
+    Route::post('/push/subscriptions',            [PushSubscriptionController::class, 'store']);
+    Route::delete('/push/subscriptions',          [PushSubscriptionController::class, 'destroy']);
 
     // ─── Customer ───────────────────────────────────────────────────────────
     Route::middleware('role:customer')->group(function () {

@@ -12,6 +12,7 @@ import type {
   DriverPaymentStats,
   Feedback,
   FeedbackType,
+  AppNotification,
   ForgotPasswordPayload,
   ForgotPasswordResponse,
   LoginPayload,
@@ -23,6 +24,9 @@ import type {
   PayfastInitiation,
   PayfastStatus,
   PlatformSettings,
+  PushPublicKeyResponse,
+  PushDiagnosticsResponse,
+  PushSubscriptionPayload,
   PublicPricing,
   RecoveryAccountPayload,
   RecoveryAccountResponse,
@@ -234,6 +238,34 @@ export const supportApi = {
     api.get<PaginatedResponse<SupportTicket>>('/support/my', { params: { page } }).then((r) => r.data),
 }
 
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+export const notificationApi = {
+  vapidPublicKey: (): Promise<PushPublicKeyResponse> =>
+    api.get<PushPublicKeyResponse>('/push/public-key').then((r) => r.data),
+
+  diagnostics: (): Promise<PushDiagnosticsResponse> =>
+    api.get<PushDiagnosticsResponse>('/push/diagnostics').then((r) => r.data),
+
+  savePushSubscription: (payload: PushSubscriptionPayload): Promise<{ message: string; subscription_id: number }> =>
+    api.post('/push/subscriptions', payload).then((r) => r.data),
+
+  deletePushSubscription: (endpoint: string): Promise<MessageResponse> =>
+    api.delete<MessageResponse>('/push/subscriptions', { data: { endpoint } }).then((r) => r.data),
+
+  list: (page = 1): Promise<PaginatedResponse<AppNotification>> =>
+    api.get<PaginatedResponse<AppNotification>>('/notifications', { params: { page } }).then((r) => r.data),
+
+  unreadCount: (): Promise<{ count: number }> =>
+    api.get<{ count: number }>('/notifications/unread-count').then((r) => r.data),
+
+  markRead: (notificationId: string): Promise<MessageResponse> =>
+    api.patch<MessageResponse>(`/notifications/${notificationId}/read`).then((r) => r.data),
+
+  markAllRead: (): Promise<MessageResponse> =>
+    api.patch<MessageResponse>('/notifications/read-all').then((r) => r.data),
+}
+
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
 interface UserListParams {
@@ -426,6 +458,10 @@ interface ApiErrorResponse {
 
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
+    if (!error.response) {
+      return 'Could not reach the WaterDrops API. Check that the Laravel server is running and refresh the page.'
+    }
+
     const data = error.response?.data as ApiErrorResponse | undefined
     if (data?.errors) {
       return Object.values(data.errors).flat().join(' ')

@@ -10,6 +10,7 @@ import React, {
 import { useRouter } from 'next/navigation'
 import { authApi, getErrorMessage } from '@/lib/api'
 import { clearAuth, getStoredToken, getStoredUser, redirectByRole, saveAuth } from '@/lib/auth'
+import { unsubscribeCurrentPushSubscription } from '@/lib/pushNotifications'
 import type { User } from '@/lib/types'
 
 // ─── Context shape ───────────────────────────────────────────────────────────
@@ -126,6 +127,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   )
 
   const logout = useCallback(async (): Promise<void> => {
+    try {
+      await unsubscribeCurrentPushSubscription()
+    } catch {
+      // Ignore browser push cleanup errors — logout must continue
+    }
+
     try {
       await authApi.logout()
     } catch {
