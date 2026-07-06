@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\PushSubscription;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use JsonException;
 use Minishlink\WebPush\Subscription as WebPushSubscription;
 use Minishlink\WebPush\WebPush;
@@ -161,15 +162,23 @@ class PushNotificationService
 
             $response = method_exists($report, 'getResponse') ? $report->getResponse() : null;
             $statusCode = $response?->getStatusCode();
+            $reason = method_exists($report, 'getReason') ? (string) $report->getReason() : null;
             $expired = method_exists($report, 'isSubscriptionExpired') && $report->isSubscriptionExpired();
+            $credentialMismatch = $statusCode === 403 && Str::contains(Str::lower((string) $reason), [
+                'vapid',
+                'authorization',
+                'credentials',
+                'subscription',
+            ]);
 
-            if ($expired || in_array($statusCode, [400, 404, 410], true)) {
+            if ($expired || $credentialMismatch || in_array($statusCode, [400, 404, 410], true)) {
                 $subscription->revoke();
                 $this->logStage('push.subscription_revoked', [
                     'subscription_id' => $subscription->id,
                     'user_id' => $subscription->user_id,
                     'status' => $statusCode,
                     'expired' => $expired,
+                    'credential_mismatch' => $credentialMismatch,
                 ]);
             }
 
@@ -177,7 +186,7 @@ class PushNotificationService
                 'subscription_id' => $subscription->id,
                 'user_id' => $subscription->user_id,
                 'status' => $statusCode,
-                'reason' => method_exists($report, 'getReason') ? $report->getReason() : null,
+                'reason' => $reason,
             ]);
         } catch (Throwable $e) {
             Log::warning('Web Push delivery threw an exception.', [
