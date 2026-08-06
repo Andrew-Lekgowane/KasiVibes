@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderStatusLog;
 use App\Models\PlatformSetting;
 use App\Models\PriceListCategory;
+use App\Models\PurifiedWaterProduct;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,13 +27,15 @@ class OrderService
     /**
      * Create a new order for the given customer and log the initial status.
      *
-     * Supports multiple tanks of different sizes via the `items` array.
-     * Each item's price is looked up and snapshotted. The order-level
-     * `quantity_liters` and `price` hold the totals.
+     * Supports multiple clean-water tanks via `items`, or multiple purified
+     * water products via `purified_items`. Each item's price is looked up and
+     * snapshotted. The order-level `quantity_liters` and `price` hold totals.
      *
      * @param  array{
-     *   price_list_category_id: int,
-     *   items: array<array{price_id: int}>,
+     *   water_type?: string|null,
+     *   price_list_category_id?: int,
+     *   items?: array<array{price_id: int}>,
+     *   purified_items?: array<array{purified_water_product_id: int, quantity: int}>,
      *   delivery_type: string,
      *   scheduled_at?: string|null,
      *   address: string,
@@ -45,35 +48,10 @@ class OrderService
      */
     public function create(User $customer, array $data): Order
     {
-        $rawItems = $data['items'];
-        $category = PriceListCategory::with('prices')->findOrFail((int) $data['price_list_category_id']);
-        $lineItems   = [];
-        $totalQty    = 0;
-        $totalPrice  = 0.0;
-
-        foreach ($rawItems as $i => $item) {
-            $priceEntry = $category->prices->firstWhere('id', (int) $item['price_id']);
-
-            if (!$priceEntry) {
-                throw ValidationException::withMessages([
-                    "items.{$i}.price_id" => ['The selected size does not belong to the selected price list.'],
-                ]);
-            }
-
-            $qty = $priceEntry->quantity_liters !== null ? (int) $priceEntry->quantity_liters : 0;
-            $price = (float) $priceEntry->price;
-
-            $lineItems[] = [
-                'price_id' => $priceEntry->id,
-                'price_list_category_id' => $category->id,
-                'price_list_category_name' => $category->name,
-                'quantity_label' => $priceEntry->quantity,
-                'quantity_liters' => $priceEntry->quantity_liters,
-                'price' => $price,
-            ];
-            $totalQty   += $qty;
-            $totalPrice += $price;
-        }
+        $waterType = $data['water_type'] ?? Order::WATER_TYPE_CLEAN_DRINKABLE;
+        $orderPayload = $waterType === Order::WATER_TYPE_PURIFIED
+            ? $this->buildPurifiedWaterPayload($data)
+            : $this->buildCleanDrinkableWaterPayload($data);
 
         $paymentMethod = $data['payment_method'] ?? Order::PAYMENT_METHOD_DELIVERY;
         if (!in_array($paymentMethod, [Order::PAYMENT_METHOD_DELIVERY, Order::PAYMENT_METHOD_PAYFAST], true)) {
@@ -98,9 +76,7 @@ class OrderService
 
         $order = Order::create([
             'customer_id'     => $customer->id,
-            'price_list_category_id' => $category->id,
-            'price_list_category_name' => $category->name,
-            'quantity_liters' => $totalQty,
+            'water_type'      => $waterType,
             'delivery_type'   => $data['delivery_type'],
             'scheduled_at'    => $data['scheduled_at'] ?? null,
             'status'          => Order::STATUS_PENDING,
@@ -108,9 +84,7 @@ class OrderService
             'lat'             => $data['lat'] ?? null,
             'lng'             => $data['lng'] ?? null,
             'notes'           => $data['notes'] ?? null,
-            'price'           => round($totalPrice, 2),
-            'items'           => $lineItems,
-        ] + $paymentPayload);
+        ] + $orderPayload + $paymentPayload);
 
         if (!empty($data['save_location']) && isset($data['lat'], $data['lng'])) {
             $customer->update([
@@ -141,6 +115,114 @@ class OrderService
     }
 
     /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function buildCleanDrinkableWaterPayload(array $data): array
+    {
+        $rawItems = $data['items'] ?? [];
+        $category = PriceListCategory::with('prices')->findOrFail((int) $data['price_list_category_id']);
+        $lineItems = [];
+        $totalQty = 0;
+        $totalPrice = 0.0;
+
+        foreach ($rawItems as $i => $item) {
+            $priceEntry = $category->prices->firstWhere('id', (int) $item['price_id']);
+
+            if (!$priceEntry) {
+                throw ValidationException::withMessages([
+                    "items.{$i}.price_id" => ['The selected size does not belong to the selected price list.'],
+                ]);
+            }
+
+            $qty = $priceEntry->quantity_liters !== null ? (int) $priceEntry->quantity_liters : 0;
+            $price = (float) $priceEntry->price;
+
+            $lineItems[] = [
+                'item_type' => Order::WATER_TYPE_CLEAN_DRINKABLE,
+                'price_id' => $priceEntry->id,
+                'price_list_category_id' => $category->id,
+                'price_list_category_name' => $category->name,
+                'quantity_label' => $priceEntry->quantity,
+                'quantity_liters' => $priceEntry->quantity_liters,
+                'price' => $price,
+            ];
+            $totalQty += $qty;
+            $totalPrice += $price;
+        }
+
+        return [
+            'price_list_category_id' => $category->id,
+            'price_list_category_name' => $category->name,
+            'quantity_liters' => $totalQty,
+            'price' => round($totalPrice, 2),
+            'items' => $lineItems,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function buildPurifiedWaterPayload(array $data): array
+    {
+        $rawItems = $data['purified_items'] ?? [];
+        $productIds = collect($rawItems)
+            ->pluck('purified_water_product_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+        $products = PurifiedWaterProduct::whereIn('id', $productIds)
+            ->get()
+            ->keyBy('id');
+
+        $lineItems = [];
+        $totalQty = 0;
+        $totalPrice = 0.0;
+
+        foreach ($rawItems as $i => $item) {
+            $productId = (int) $item['purified_water_product_id'];
+            /** @var PurifiedWaterProduct|null $product */
+            $product = $products->get($productId);
+
+            if (!$product || !$product->is_active) {
+                throw ValidationException::withMessages([
+                    "purified_items.{$i}.purified_water_product_id" => ['The selected purified water product is no longer available.'],
+                ]);
+            }
+
+            $quantity = (int) $item['quantity'];
+            $unitPrice = (float) $product->selling_price;
+            $lineTotal = round($unitPrice * $quantity, 2);
+            $unitLitres = $this->litresFromWaterSize($product->water_size);
+            $lineLitres = $unitLitres !== null ? $unitLitres * $quantity : null;
+
+            $lineItems[] = [
+                'item_type' => Order::WATER_TYPE_PURIFIED,
+                'purified_water_product_id' => $product->id,
+                'brand_name' => $product->brand_name,
+                'water_size' => $product->water_size,
+                'quantity_label' => $product->brand_name . ' ' . $product->water_size,
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'quantity_liters' => $lineLitres,
+                'price' => $lineTotal,
+            ];
+
+            $totalQty += $lineLitres ?? 0;
+            $totalPrice += $lineTotal;
+        }
+
+        return [
+            'price_list_category_id' => null,
+            'price_list_category_name' => 'Purified Water',
+            'quantity_liters' => $totalQty,
+            'price' => round($totalPrice, 2),
+            'items' => $lineItems,
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $context
      */
     private function logNotificationStage(string $stage, array $context = []): void
@@ -160,6 +242,7 @@ class OrderService
      *   prices: array<string,float>,
      *   tiers: int[],
      *   price_list_categories: array<int,array>,
+     *   purified_water_products: array<int,array>,
      *   commission_percent: float,
      *   customer_payfast_enabled: bool,
      *   customer_payfast_disabled_message: string
@@ -177,12 +260,49 @@ class OrderService
                     'prices' => $settings['delivery_prices'],
                     'tiers' => $settings['volume_tiers'],
                     'price_list_categories' => $settings['price_list_categories'],
+                    'purified_water_products' => $this->getActivePurifiedWaterProducts(),
                     'commission_percent' => $settings['commission_percent'],
                     'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
                     'customer_payfast_disabled_message' => $settings['customer_payfast_disabled_message'],
                 ];
             }
         );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function getActivePurifiedWaterProducts(): array
+    {
+        if (!Schema::hasTable('purified_water_products')) {
+            return [];
+        }
+
+        return PurifiedWaterProduct::active()
+            ->orderBy('brand_name')
+            ->orderBy('water_size')
+            ->get()
+            ->map(static fn (PurifiedWaterProduct $product): array => [
+                'id' => $product->id,
+                'brand_name' => $product->brand_name,
+                'water_size' => $product->water_size,
+                'selling_price' => (float) $product->selling_price,
+                'image_url' => $product->image_url,
+                'is_active' => $product->is_active,
+                'created_at' => $product->created_at,
+                'updated_at' => $product->updated_at,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function litresFromWaterSize(string $waterSize): ?int
+    {
+        if (preg_match('/^\s*(\d+)\s*l\s*$/i', $waterSize, $matches)) {
+            return (int) $matches[1];
+        }
+
+        return null;
     }
 
     /**

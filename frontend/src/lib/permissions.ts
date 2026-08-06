@@ -14,6 +14,7 @@ export const ADMIN_PERMISSIONS = {
   MANAGE_SETTINGS: 'manage settings',
   MANAGE_FEEDBACK: 'manage feedback',
   MANAGE_SUPPORT: 'manage support',
+  MANAGE_PURIFIED_WATER_PRODUCTS: 'manage purified water products',
 } as const
 
 export function adminCan(user: User | null, permission: string): boolean {

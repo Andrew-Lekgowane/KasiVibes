@@ -33,6 +33,9 @@ function getGoogleMapsUrl(destinationLat: number, destinationLng: number, origin
 }
 
 function itemLabel(item: NonNullable<Order['items']>[number]): string {
+  if (item.brand_name && item.water_size) {
+    return `${item.brand_name} ${item.water_size}${item.quantity && item.quantity > 1 ? ` x ${item.quantity}` : ''}`
+  }
   if (item.quantity_label) return item.quantity_label
   if (item.quantity_liters && item.quantity_liters > 0) return `${item.quantity_liters.toLocaleString()} L`
   return 'Selected option'
@@ -40,6 +43,9 @@ function itemLabel(item: NonNullable<Order['items']>[number]): string {
 
 function orderQuantityLabel(order: Order): string {
   if (order.items && order.items.length === 1) return itemLabel(order.items[0])
+  if (order.water_type === 'purified_water' && order.items && order.items.length > 1) {
+    return `${order.items.length} products`
+  }
   if (order.quantity_liters > 0) return `${order.quantity_liters.toLocaleString()} L`
   return 'Selected option'
 }

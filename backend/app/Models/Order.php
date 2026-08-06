@@ -14,6 +14,7 @@ class Order extends Model
         'price_list_category_id',
         'price_list_category_name',
         'driver_id',
+        'water_type',
         'quantity_liters',
         'delivery_type',
         'scheduled_at',
@@ -62,6 +63,9 @@ class Order extends Model
     // Delivery type constants
     const TYPE_ASAP      = 'asap';
     const TYPE_SCHEDULED = 'scheduled';
+
+    const WATER_TYPE_CLEAN_DRINKABLE = 'clean_drinkable_water';
+    const WATER_TYPE_PURIFIED = 'purified_water';
 
     const PAYMENT_METHOD_DELIVERY = 'pay_on_delivery';
     const PAYMENT_METHOD_PAYFAST  = 'payfast';

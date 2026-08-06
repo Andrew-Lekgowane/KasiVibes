@@ -188,6 +188,17 @@ const adminNav: NavItem[] = [
     ),
   },
   {
+    href: '/admin/purified-water-products',
+    label: 'Purified Products',
+    permission: ADMIN_PERMISSIONS.MANAGE_PURIFIED_WATER_PRODUCTS,
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M10 3h4m-3 0v4.2a2 2 0 01-.44 1.25l-1.12 1.4A2 2 0 009 11.1V20a1 1 0 001 1h4a1 1 0 001-1v-8.9a2 2 0 00-.44-1.25l-1.12-1.4A2 2 0 0113 7.2V3m-4 11h6" />
+      </svg>
+    ),
+  },
+  {
     href: '/admin/feedback',
     label: 'Feedback Inbox',
     permission: ADMIN_PERMISSIONS.MANAGE_FEEDBACK,

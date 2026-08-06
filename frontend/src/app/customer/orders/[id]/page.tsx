@@ -83,6 +83,9 @@ function StatusTimeline({ currentStatus }: { currentStatus: string }): React.JSX
 }
 
 function itemLabel(item: NonNullable<Order['items']>[number]): string {
+  if (item.brand_name && item.water_size) {
+    return `${item.brand_name} ${item.water_size}${item.quantity && item.quantity > 1 ? ` x ${item.quantity}` : ''}`
+  }
   if (item.quantity_label) return item.quantity_label
   if (item.quantity_liters && item.quantity_liters > 0) return `${item.quantity_liters.toLocaleString()} L`
   return 'Selected option'
@@ -90,8 +93,15 @@ function itemLabel(item: NonNullable<Order['items']>[number]): string {
 
 function orderQuantityLabel(order: Order): string {
   if (order.items && order.items.length === 1) return itemLabel(order.items[0])
+  if (order.water_type === 'purified_water' && order.items && order.items.length > 1) {
+    return `${order.items.length} products`
+  }
   if (order.quantity_liters > 0) return `${order.quantity_liters.toLocaleString()} L`
   return 'Selected option'
+}
+
+function waterTypeLabel(order: Order): string {
+  return order.water_type === 'purified_water' ? 'Purified Water' : 'Clean Drinkable Water'
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -183,10 +193,14 @@ export default function OrderDetailPage(): React.JSX.Element {
           <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Details</h3>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <div>
+              <dt className="text-gray-400">Water Type</dt>
+              <dd className="font-medium text-gray-800">{waterTypeLabel(order)}</dd>
+            </div>
+            <div>
               <dt className="text-gray-400">Total Quantity</dt>
               <dd className="font-medium text-gray-800">{orderQuantityLabel(order)}</dd>
             </div>
-            {order.price_list_category_name && (
+            {order.price_list_category_name && order.water_type !== 'purified_water' && (
               <div>
                 <dt className="text-gray-400">Price List</dt>
                 <dd className="font-medium text-gray-800">{order.price_list_category_name}</dd>
@@ -205,7 +219,9 @@ export default function OrderDetailPage(): React.JSX.Element {
                   <ul className="space-y-1">
                     {order.items.map((item, i) => (
                       <li key={i} className="flex justify-between text-sm bg-gray-50 rounded px-3 py-1.5">
-                        <span className="text-gray-700">Option {i + 1}: {itemLabel(item)}</span>
+                        <span className="text-gray-700">
+                          {order.water_type === 'purified_water' ? 'Product' : 'Option'} {i + 1}: {itemLabel(item)}
+                        </span>
                         <span className="font-medium text-green-700">
                           R {Number(item.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>

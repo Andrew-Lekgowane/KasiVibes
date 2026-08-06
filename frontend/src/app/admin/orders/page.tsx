@@ -56,6 +56,28 @@ function DeliveryConfirmation({ value }: { value?: string | null }): React.JSX.E
   )
 }
 
+function itemLabel(item: NonNullable<Order['items']>[number]): string {
+  if (item.brand_name && item.water_size) {
+    return `${item.brand_name} ${item.water_size}${item.quantity && item.quantity > 1 ? ` x ${item.quantity}` : ''}`
+  }
+  if (item.quantity_label) return item.quantity_label
+  if (item.quantity_liters && item.quantity_liters > 0) return `${item.quantity_liters.toLocaleString()} L`
+  return 'Selected option'
+}
+
+function orderQuantityLabel(order: Order): string {
+  if (order.items && order.items.length === 1) return itemLabel(order.items[0])
+  if (order.water_type === 'purified_water' && order.items && order.items.length > 1) {
+    return `${order.items.length} products`
+  }
+  if (order.quantity_liters > 0) return `${order.quantity_liters.toLocaleString()} L`
+  return 'Selected option'
+}
+
+function waterTypeLabel(order: Order): string {
+  return order.water_type === 'purified_water' ? 'Purified Water' : 'Clean Drinkable Water'
+}
+
 // ─── Order Detail Modal ───────────────────────────────────────────────────────
 
 function OrderDetailModal({ orderId, onClose }: { orderId: number; onClose: () => void }) {
@@ -102,12 +124,31 @@ function OrderDetailModal({ orderId, onClose }: { orderId: number; onClose: () =
             </div>
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Quantity</p>
-              <p className="text-gray-700">{order.quantity_liters.toLocaleString()} L</p>
+              <p className="text-gray-700">{orderQuantityLabel(order)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Water Type</p>
+              <p className="text-gray-700">{waterTypeLabel(order)}</p>
             </div>
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Delivery Type</p>
               <p className="capitalize text-gray-700">{order.delivery_type}</p>
             </div>
+            {order.items && order.items.length > 0 && (
+              <div className="col-span-2">
+                <p className="text-xs text-gray-400 uppercase tracking-wider mb-1">Order Breakdown</p>
+                <div className="space-y-1">
+                  {order.items.map((item, index) => (
+                    <div key={index} className="flex justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2 text-sm">
+                      <span className="text-gray-700">{itemLabel(item)}</span>
+                      <span className="font-semibold text-green-700">
+                        R {Number(item.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {order.scheduled_at && (
               <div>
                 <p className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">Scheduled For</p>
@@ -275,7 +316,7 @@ function OrderRowActions({
   const meta = [
     { label: 'Customer', value: order.customer?.name ?? '—' },
     { label: 'Driver',   value: order.driver?.name ?? 'Unassigned' },
-    { label: 'Qty',      value: `${order.quantity_liters.toLocaleString()} L` },
+    { label: 'Qty',      value: orderQuantityLabel(order) },
     { label: 'Status',   value: <OrderStatusBadge status={order.status} /> },
     { label: 'Type',     value: <span className="capitalize">{order.delivery_type}</span> },
     { label: 'Date',     value: format(new Date(order.created_at), 'dd MMM yyyy') },
@@ -531,7 +572,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
                 'ID',
                 'Customer',
                 'Driver',
-                'Qty (L)',
+                'Qty / Items',
                 'Type',
                 'Status',
                 'Customer Confirm',
@@ -553,7 +594,7 @@ export default function AdminOrdersPage(): React.JSX.Element {
                   <TableCell className="font-mono text-xs text-gray-400">#{order.id}</TableCell>
                   <TableCell className="font-medium text-gray-800">{order.customer?.name ?? '—'}</TableCell>
                   <TableCell className="text-gray-500">{order.driver?.name ?? 'Unassigned'}</TableCell>
-                  <TableCell>{order.quantity_liters.toLocaleString()}</TableCell>
+                  <TableCell>{orderQuantityLabel(order)}</TableCell>
                   <TableCell className="capitalize text-gray-500">{order.delivery_type}</TableCell>
                   <TableCell><OrderStatusBadge status={order.status} /></TableCell>
                   <TableCell><DeliveryConfirmation value={order.customer_delivery_confirmed_at} /></TableCell>

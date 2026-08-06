@@ -19,6 +19,7 @@ class AdminPermissions
     public const MANAGE_SETTINGS = 'manage settings';
     public const MANAGE_FEEDBACK = 'manage feedback';
     public const MANAGE_SUPPORT = 'manage support';
+    public const MANAGE_PURIFIED_WATER_PRODUCTS = 'manage purified water products';
 
     /**
      * @return array<string, array{label: string, group: string}>
@@ -37,6 +38,7 @@ class AdminPermissions
             self::VIEW_FEES => ['label' => 'View platform fees', 'group' => 'Finance'],
             self::MANAGE_PAYMENTS => ['label' => 'Review driver payment submissions', 'group' => 'Finance'],
             self::MANAGE_SETTINGS => ['label' => 'Manage pricing and platform settings', 'group' => 'Settings'],
+            self::MANAGE_PURIFIED_WATER_PRODUCTS => ['label' => 'Manage purified water products', 'group' => 'Settings'],
             self::MANAGE_FEEDBACK => ['label' => 'Manage feedback inbox', 'group' => 'Support'],
             self::MANAGE_SUPPORT => ['label' => 'Reply to support tickets', 'group' => 'Support'],
         ];
@@ -64,6 +66,7 @@ class AdminPermissions
                 self::VIEW_ORDERS,
                 self::MANAGE_ORDERS,
                 self::MANAGE_DRIVERS,
+                self::MANAGE_PURIFIED_WATER_PRODUCTS,
                 self::MANAGE_FEEDBACK,
                 self::MANAGE_SUPPORT,
             ],

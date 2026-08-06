@@ -4,6 +4,7 @@ export type UserRole      = 'customer' | 'driver' | 'admin'
 export type OrderStatus   = 'pending' | 'accepted' | 'in_progress' | 'delivered' | 'cancelled'
 export type DeliveryType  = 'asap' | 'scheduled'
 export type CustomerPaymentMethod = 'pay_on_delivery' | 'payfast'
+export type WaterType = 'clean_drinkable_water' | 'purified_water'
 
 // ─── Domain models ───────────────────────────────────────────────────────────
 
@@ -80,6 +81,18 @@ export interface PriceListCategory {
   prices: PriceListPrice[]
 }
 
+export interface PurifiedWaterProduct {
+  readonly id: number
+  brand_name: string
+  water_size: string
+  selling_price: number | string
+  image_path?: string | null
+  image_url?: string | null
+  is_active: boolean
+  readonly created_at?: string
+  readonly updated_at?: string
+}
+
 export interface AdminDriverFees {
   drivers: DriverFeeRow[]
   commission_percent: number
@@ -138,10 +151,16 @@ export interface OrderStatusLog {
 }
 
 export interface OrderItem {
+  item_type?: WaterType
   price_id?: number
   price_list_category_id?: number
   price_list_category_name?: string
+  purified_water_product_id?: number
+  brand_name?: string
+  water_size?: string
   quantity_label?: string
+  quantity?: number
+  unit_price?: number
   quantity_liters: number | null
   price: number
 }
@@ -152,6 +171,7 @@ export interface Order {
   price_list_category_id?: number | null
   price_list_category_name?: string | null
   driver_id: number | null
+  water_type?: WaterType
   quantity_liters: number
   delivery_type: DeliveryType
   scheduled_at: string | null
@@ -182,6 +202,7 @@ export interface PublicPricing {
   prices: Record<string, number>
   tiers: number[]
   price_list_categories: PriceListCategory[]
+  purified_water_products: PurifiedWaterProduct[]
   commission_percent: number
   customer_payfast_enabled: boolean
   customer_payfast_disabled_message: string
@@ -337,8 +358,10 @@ export interface UpdateProfilePayload {
 }
 
 export interface CreateOrderPayload {
-  price_list_category_id: number
-  items: Array<{ price_id: number }>
+  water_type?: WaterType
+  price_list_category_id?: number
+  items?: Array<{ price_id: number }>
+  purified_items?: Array<{ purified_water_product_id: number; quantity: number }>
   delivery_type: DeliveryType
   payment_method?: CustomerPaymentMethod
   scheduled_at?: string

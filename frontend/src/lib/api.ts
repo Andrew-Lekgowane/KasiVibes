@@ -24,6 +24,7 @@ import type {
   PayfastInitiation,
   PayfastStatus,
   PlatformSettings,
+  PurifiedWaterProduct,
   PushPublicKeyResponse,
   PushDiagnosticsResponse,
   PushSubscriptionPayload,
@@ -306,6 +307,21 @@ interface OrderListParams {
   page?: number
 }
 
+interface ProductListParams {
+  status?: 'active' | 'inactive' | ''
+  search?: string
+  page?: number
+}
+
+interface PurifiedWaterProductPayload {
+  brand_name: string
+  water_size: string
+  selling_price: number
+  is_active: boolean
+  product_image?: File | null
+  remove_product_image?: boolean
+}
+
 interface AdminCreateUserPayload {
   name: string
   phone: string
@@ -316,6 +332,22 @@ interface AdminCreateUserPayload {
   vehicle_plate?: string
   vehicle_capacity_liters?: number
   is_approved?: boolean
+}
+
+function purifiedWaterProductFormData(payload: PurifiedWaterProductPayload, method?: 'PATCH'): FormData {
+  const formData = new FormData()
+  if (method) formData.append('_method', method)
+  formData.append('brand_name', payload.brand_name)
+  formData.append('water_size', payload.water_size)
+  formData.append('selling_price', String(payload.selling_price))
+  formData.append('is_active', payload.is_active ? '1' : '0')
+  if (payload.product_image) {
+    formData.append('product_image', payload.product_image)
+  }
+  if (payload.remove_product_image) {
+    formData.append('remove_product_image', '1')
+  }
+  return formData
 }
 
 interface AdminCreateAdminPayload {
@@ -385,6 +417,36 @@ export const adminApi = {
 
   assignDriver: (orderId: number, driverId: number): Promise<Order> =>
     api.post<Order>(`/admin/orders/${orderId}/assign`, { driver_id: driverId }).then((r) => r.data),
+
+  // Purified water products
+  purifiedWaterProducts: (params?: ProductListParams): Promise<PaginatedResponse<PurifiedWaterProduct>> =>
+    api.get<PaginatedResponse<PurifiedWaterProduct>>('/admin/purified-water-products', { params }).then((r) => r.data),
+
+  createPurifiedWaterProduct: (payload: PurifiedWaterProductPayload): Promise<PurifiedWaterProduct> =>
+    api.post<PurifiedWaterProduct>(
+      '/admin/purified-water-products',
+      purifiedWaterProductFormData(payload),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
+
+  updatePurifiedWaterProduct: (id: number, payload: PurifiedWaterProductPayload): Promise<PurifiedWaterProduct> =>
+    api.post<PurifiedWaterProduct>(
+      `/admin/purified-water-products/${id}`,
+      purifiedWaterProductFormData(payload, 'PATCH'),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
+
+  deletePurifiedWaterProduct: (id: number): Promise<MessageResponse> =>
+    api.delete<MessageResponse>(`/admin/purified-water-products/${id}`).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
 
   // Drivers
   pendingDrivers: (page = 1): Promise<PaginatedResponse<User>> =>
