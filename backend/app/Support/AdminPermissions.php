@@ -38,7 +38,7 @@ class AdminPermissions
             self::VIEW_FEES => ['label' => 'View platform fees', 'group' => 'Finance'],
             self::MANAGE_PAYMENTS => ['label' => 'Review driver payment submissions', 'group' => 'Finance'],
             self::MANAGE_SETTINGS => ['label' => 'Manage pricing and platform settings', 'group' => 'Settings'],
-            self::MANAGE_PURIFIED_WATER_PRODUCTS => ['label' => 'Manage purified water products', 'group' => 'Settings'],
+            self::MANAGE_PURIFIED_WATER_PRODUCTS => ['label' => 'Manage purified water suppliers and products', 'group' => 'Settings'],
             self::MANAGE_FEEDBACK => ['label' => 'Manage feedback inbox', 'group' => 'Support'],
             self::MANAGE_SUPPORT => ['label' => 'Reply to support tickets', 'group' => 'Support'],
         ];

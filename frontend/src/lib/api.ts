@@ -25,6 +25,7 @@ import type {
   PayfastStatus,
   PlatformSettings,
   PurifiedWaterProduct,
+  PurifiedWaterSupplier,
   PushPublicKeyResponse,
   PushDiagnosticsResponse,
   PushSubscriptionPayload,
@@ -165,6 +166,25 @@ export const authApi = {
 export const orderApi = {
   pricing: (force = false): Promise<PublicPricing> =>
     getPublicPricing(force),
+
+  purifiedWaterSuppliers: (): Promise<PurifiedWaterSupplier[]> =>
+    api
+      .get<PurifiedWaterSupplier[]>('/purified-water-suppliers', {
+        headers: {
+          'X-WaterDrops-Client': PUBLIC_PRICING_CLIENT_HEADER,
+        },
+      })
+      .then((r) => r.data),
+
+  purifiedWaterProducts: (supplierId: number): Promise<PurifiedWaterProduct[]> =>
+    api
+      .get<PurifiedWaterProduct[]>('/purified-water-products', {
+        params: { supplier_id: supplierId },
+        headers: {
+          'X-WaterDrops-Client': PUBLIC_PRICING_CLIENT_HEADER,
+        },
+      })
+      .then((r) => r.data),
 
   create: (data: CreateOrderPayload): Promise<Order> =>
     api.post<Order>('/orders', data).then((r) => r.data),
@@ -310,14 +330,35 @@ interface OrderListParams {
 interface ProductListParams {
   status?: 'active' | 'inactive' | ''
   search?: string
+  supplier_id?: number | ''
   page?: number
 }
 
+interface SupplierListParams {
+  status?: 'active' | 'inactive' | ''
+  search?: string
+  per_page?: number
+  page?: number
+}
+
+interface PurifiedWaterSupplierPayload {
+  supplier_name: string
+  description?: string
+  contact_number: string
+  email: string
+  physical_address?: string
+  is_active: boolean
+  supplier_logo?: File | null
+  remove_supplier_logo?: boolean
+}
+
 interface PurifiedWaterProductPayload {
-  brand_name: string
+  supplier_id: number
+  product_name: string
   water_size: string
   selling_price: number
   is_active: boolean
+  display_order?: number | null
   product_image?: File | null
   remove_product_image?: boolean
 }
@@ -334,13 +375,35 @@ interface AdminCreateUserPayload {
   is_approved?: boolean
 }
 
+function purifiedWaterSupplierFormData(payload: PurifiedWaterSupplierPayload, method?: 'PATCH'): FormData {
+  const formData = new FormData()
+  if (method) formData.append('_method', method)
+  formData.append('supplier_name', payload.supplier_name)
+  formData.append('description', payload.description ?? '')
+  formData.append('contact_number', payload.contact_number)
+  formData.append('email', payload.email)
+  formData.append('physical_address', payload.physical_address ?? '')
+  formData.append('is_active', payload.is_active ? '1' : '0')
+  if (payload.supplier_logo) {
+    formData.append('supplier_logo', payload.supplier_logo)
+  }
+  if (payload.remove_supplier_logo) {
+    formData.append('remove_supplier_logo', '1')
+  }
+  return formData
+}
+
 function purifiedWaterProductFormData(payload: PurifiedWaterProductPayload, method?: 'PATCH'): FormData {
   const formData = new FormData()
   if (method) formData.append('_method', method)
-  formData.append('brand_name', payload.brand_name)
+  formData.append('supplier_id', String(payload.supplier_id))
+  formData.append('product_name', payload.product_name)
   formData.append('water_size', payload.water_size)
   formData.append('selling_price', String(payload.selling_price))
   formData.append('is_active', payload.is_active ? '1' : '0')
+  if (payload.display_order !== undefined) {
+    formData.append('display_order', payload.display_order === null ? '' : String(payload.display_order))
+  }
   if (payload.product_image) {
     formData.append('product_image', payload.product_image)
   }
@@ -417,6 +480,36 @@ export const adminApi = {
 
   assignDriver: (orderId: number, driverId: number): Promise<Order> =>
     api.post<Order>(`/admin/orders/${orderId}/assign`, { driver_id: driverId }).then((r) => r.data),
+
+  // Purified water suppliers
+  purifiedWaterSuppliers: (params?: SupplierListParams): Promise<PaginatedResponse<PurifiedWaterSupplier>> =>
+    api.get<PaginatedResponse<PurifiedWaterSupplier>>('/admin/purified-water-suppliers', { params }).then((r) => r.data),
+
+  createPurifiedWaterSupplier: (payload: PurifiedWaterSupplierPayload): Promise<PurifiedWaterSupplier> =>
+    api.post<PurifiedWaterSupplier>(
+      '/admin/purified-water-suppliers',
+      purifiedWaterSupplierFormData(payload),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
+
+  updatePurifiedWaterSupplier: (id: number, payload: PurifiedWaterSupplierPayload): Promise<PurifiedWaterSupplier> =>
+    api.post<PurifiedWaterSupplier>(
+      `/admin/purified-water-suppliers/${id}`,
+      purifiedWaterSupplierFormData(payload, 'PATCH'),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
+
+  deletePurifiedWaterSupplier: (id: number): Promise<MessageResponse> =>
+    api.delete<MessageResponse>(`/admin/purified-water-suppliers/${id}`).then((r) => {
+      clearPublicPricingCache()
+      return r.data
+    }),
 
   // Purified water products
   purifiedWaterProducts: (params?: ProductListParams): Promise<PaginatedResponse<PurifiedWaterProduct>> =>

@@ -81,14 +81,35 @@ export interface PriceListCategory {
   prices: PriceListPrice[]
 }
 
+export interface PurifiedWaterSupplier {
+  readonly id: number
+  supplier_name: string
+  logo_path?: string | null
+  logo_url?: string | null
+  description?: string | null
+  contact_number?: string | null
+  email?: string | null
+  physical_address?: string | null
+  is_active: boolean
+  products_count?: number | null
+  active_products_count?: number | null
+  readonly created_at?: string
+  readonly updated_at?: string
+}
+
 export interface PurifiedWaterProduct {
   readonly id: number
+  supplier_id?: number | null
+  supplier?: Pick<PurifiedWaterSupplier, 'id' | 'supplier_name' | 'logo_url' | 'is_active'> | null
+  supplier_name?: string | null
   brand_name: string
+  product_name?: string | null
   water_size: string
   selling_price: number | string
   image_path?: string | null
   image_url?: string | null
   is_active: boolean
+  display_order?: number | null
   readonly created_at?: string
   readonly updated_at?: string
 }
@@ -156,7 +177,10 @@ export interface OrderItem {
   price_list_category_id?: number
   price_list_category_name?: string
   purified_water_product_id?: number
+  supplier_id?: number
+  supplier_name?: string
   brand_name?: string
+  product_name?: string
   water_size?: string
   quantity_label?: string
   quantity?: number
@@ -202,6 +226,7 @@ export interface PublicPricing {
   prices: Record<string, number>
   tiers: number[]
   price_list_categories: PriceListCategory[]
+  purified_water_suppliers: PurifiedWaterSupplier[]
   purified_water_products: PurifiedWaterProduct[]
   commission_percent: number
   customer_payfast_enabled: boolean

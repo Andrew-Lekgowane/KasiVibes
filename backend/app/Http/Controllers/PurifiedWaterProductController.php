@@ -6,6 +6,7 @@ use App\Http\Requests\StorePurifiedWaterProductRequest;
 use App\Http\Requests\UpdatePurifiedWaterProductRequest;
 use App\Models\PlatformSetting;
 use App\Models\PurifiedWaterProduct;
+use App\Models\PurifiedWaterSupplier;
 use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,20 +16,27 @@ class PurifiedWaterProductController extends Controller
 {
     public function __construct(private readonly AuditLogService $auditLog) {}
 
-    public function active(): JsonResponse
+    public function active(Request $request): JsonResponse
     {
+        $supplierId = $request->query('supplier_id');
+
         return response()
-            ->json($this->activeProducts())
+            ->json($this->activeProducts($supplierId !== null ? (int) $supplierId : null))
             ->header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     }
 
     public function index(Request $request): JsonResponse
     {
         $products = PurifiedWaterProduct::query()
+            ->with('supplier')
             ->when($request->query('search'), function ($query, string $search): void {
                 $query->where(function ($inner) use ($search): void {
-                    $inner->where('brand_name', 'like', "%{$search}%")
-                        ->orWhere('water_size', 'like', "%{$search}%");
+                    $inner->where('product_name', 'like', "%{$search}%")
+                        ->orWhere('brand_name', 'like', "%{$search}%")
+                        ->orWhere('water_size', 'like', "%{$search}%")
+                        ->orWhereHas('supplier', static function ($supplierQuery) use ($search): void {
+                            $supplierQuery->where('supplier_name', 'like', "%{$search}%");
+                        });
                 });
             })
             ->when($request->query('status'), function ($query, string $status): void {
@@ -38,9 +46,18 @@ class PurifiedWaterProductController extends Controller
                     $query->where('is_active', false);
                 }
             })
-            ->orderBy('brand_name')
+            ->when($request->query('supplier_id'), function ($query, string $supplierId): void {
+                $query->where('supplier_id', (int) $supplierId);
+            })
+            ->orderByRaw('display_order IS NULL')
+            ->orderBy('display_order')
+            ->orderBy('product_name')
             ->orderBy('water_size')
             ->paginate(10, ['*'], 'page', (int) $request->query('page', 1));
+
+        $products->getCollection()->transform(
+            fn (PurifiedWaterProduct $product): array => $this->productResource($product)
+        );
 
         return response()->json($products);
     }
@@ -54,23 +71,23 @@ class PurifiedWaterProductController extends Controller
             $payload['image_path'] = $request->file('product_image')->store('purified_water_products', 'public');
         }
 
-        $product = PurifiedWaterProduct::create($payload);
+        $product = PurifiedWaterProduct::create($payload)->load('supplier');
         PlatformSetting::clearPublicPricingCache();
 
         $this->auditLog->record(
             $request->user(),
             'purified_water_product.created',
-            $this->auditLog->actorLabel($request->user()) . ' created purified water product ' . $product->brand_name . ' ' . $product->water_size,
+            $this->auditLog->actorLabel($request->user()) . ' created purified water product ' . $this->productLabel($product),
             $product,
-            $product->brand_name . ' ' . $product->water_size,
+            $this->productLabel($product),
         );
 
-        return response()->json($product, 201);
+        return response()->json($this->productResource($product), 201);
     }
 
     public function show(PurifiedWaterProduct $purifiedWaterProduct): JsonResponse
     {
-        return response()->json($purifiedWaterProduct);
+        return response()->json($this->productResource($purifiedWaterProduct->load('supplier')));
     }
 
     public function update(
@@ -78,7 +95,7 @@ class PurifiedWaterProductController extends Controller
         PurifiedWaterProduct $purifiedWaterProduct
     ): JsonResponse {
         $validated = $request->validated();
-        $payload = $this->payloadFrom($validated);
+        $payload = $this->payloadFrom($validated, $purifiedWaterProduct);
 
         if (($validated['remove_product_image'] ?? false) && $purifiedWaterProduct->image_path) {
             Storage::disk('public')->delete($purifiedWaterProduct->image_path);
@@ -93,22 +110,24 @@ class PurifiedWaterProductController extends Controller
         }
 
         $purifiedWaterProduct->update($payload);
+        $freshProduct = $purifiedWaterProduct->fresh('supplier') ?? $purifiedWaterProduct->load('supplier');
         PlatformSetting::clearPublicPricingCache();
 
         $this->auditLog->record(
             $request->user(),
             'purified_water_product.updated',
-            $this->auditLog->actorLabel($request->user()) . ' updated purified water product ' . $purifiedWaterProduct->brand_name . ' ' . $purifiedWaterProduct->water_size,
-            $purifiedWaterProduct,
-            $purifiedWaterProduct->brand_name . ' ' . $purifiedWaterProduct->water_size,
+            $this->auditLog->actorLabel($request->user()) . ' updated purified water product ' . $this->productLabel($freshProduct),
+            $freshProduct,
+            $this->productLabel($freshProduct),
         );
 
-        return response()->json($purifiedWaterProduct->fresh());
+        return response()->json($this->productResource($freshProduct));
     }
 
     public function destroy(Request $request, PurifiedWaterProduct $purifiedWaterProduct): JsonResponse
     {
-        $label = $purifiedWaterProduct->brand_name . ' ' . $purifiedWaterProduct->water_size;
+        $purifiedWaterProduct->load('supplier');
+        $label = $this->productLabel($purifiedWaterProduct);
 
         if ($purifiedWaterProduct->image_path) {
             Storage::disk('public')->delete($purifiedWaterProduct->image_path);
@@ -131,22 +150,18 @@ class PurifiedWaterProductController extends Controller
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function activeProducts(): array
+    private function activeProducts(?int $supplierId = null): array
     {
-        return PurifiedWaterProduct::active()
-            ->orderBy('brand_name')
+        return PurifiedWaterProduct::query()
+            ->with('supplier')
+            ->availableToCustomers()
+            ->when($supplierId !== null, static fn ($query) => $query->where('supplier_id', $supplierId))
+            ->orderByRaw('display_order IS NULL')
+            ->orderBy('display_order')
+            ->orderBy('product_name')
             ->orderBy('water_size')
             ->get()
-            ->map(static fn (PurifiedWaterProduct $product): array => [
-                'id' => $product->id,
-                'brand_name' => $product->brand_name,
-                'water_size' => $product->water_size,
-                'selling_price' => (float) $product->selling_price,
-                'image_url' => $product->image_url,
-                'is_active' => $product->is_active,
-                'created_at' => $product->created_at,
-                'updated_at' => $product->updated_at,
-            ])
+            ->map(fn (PurifiedWaterProduct $product): array => $this->productResource($product))
             ->values()
             ->all();
     }
@@ -155,13 +170,79 @@ class PurifiedWaterProductController extends Controller
      * @param array<string, mixed> $validated
      * @return array<string, mixed>
      */
-    private function payloadFrom(array $validated): array
+    private function payloadFrom(array $validated, ?PurifiedWaterProduct $existing = null): array
     {
-        return array_filter([
-            'brand_name' => isset($validated['brand_name']) ? trim((string) $validated['brand_name']) : null,
-            'water_size' => isset($validated['water_size']) ? trim((string) $validated['water_size']) : null,
-            'selling_price' => $validated['selling_price'] ?? null,
-            'is_active' => $validated['is_active'] ?? null,
-        ], static fn ($value): bool => $value !== null);
+        $payload = [];
+
+        if (array_key_exists('supplier_id', $validated)) {
+            $supplier = PurifiedWaterSupplier::find((int) $validated['supplier_id']);
+
+            $payload['supplier_id'] = (int) $validated['supplier_id'];
+            $payload['brand_name'] = $supplier?->supplier_name ?? $existing?->brand_name;
+        }
+
+        if (array_key_exists('product_name', $validated)) {
+            $payload['product_name'] = trim((string) $validated['product_name']);
+        }
+
+        if (array_key_exists('water_size', $validated)) {
+            $payload['water_size'] = trim((string) $validated['water_size']);
+        }
+
+        if (array_key_exists('selling_price', $validated)) {
+            $payload['selling_price'] = $validated['selling_price'];
+        }
+
+        if (array_key_exists('is_active', $validated)) {
+            $payload['is_active'] = $validated['is_active'];
+        }
+
+        if (array_key_exists('display_order', $validated)) {
+            $payload['display_order'] = $validated['display_order'] === null || $validated['display_order'] === ''
+                ? null
+                : (int) $validated['display_order'];
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function productResource(PurifiedWaterProduct $product): array
+    {
+        $supplier = $product->supplier;
+        $supplierName = $supplier?->supplier_name ?? $product->brand_name;
+        $productName = $product->product_name ?: $product->brand_name;
+
+        return [
+            'id' => $product->id,
+            'supplier_id' => $product->supplier_id,
+            'supplier' => $supplier ? [
+                'id' => $supplier->id,
+                'supplier_name' => $supplier->supplier_name,
+                'logo_url' => $supplier->logo_url,
+                'is_active' => $supplier->is_active,
+            ] : null,
+            'supplier_name' => $supplierName,
+            'brand_name' => $supplierName,
+            'product_name' => $productName,
+            'water_size' => $product->water_size,
+            'selling_price' => (float) $product->selling_price,
+            'image_path' => $product->image_path,
+            'image_url' => $product->image_url,
+            'is_active' => $product->is_active,
+            'display_order' => $product->display_order,
+            'created_at' => $product->created_at,
+            'updated_at' => $product->updated_at,
+        ];
+    }
+
+    private function productLabel(PurifiedWaterProduct $product): string
+    {
+        $productName = $product->product_name ?: $product->brand_name;
+        $supplierName = $product->supplier?->supplier_name ?? $product->brand_name;
+
+        return trim($supplierName . ' ' . $productName . ' ' . $product->water_size);
     }
 }

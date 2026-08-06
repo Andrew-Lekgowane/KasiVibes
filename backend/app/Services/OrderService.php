@@ -7,6 +7,7 @@ use App\Models\OrderStatusLog;
 use App\Models\PlatformSetting;
 use App\Models\PriceListCategory;
 use App\Models\PurifiedWaterProduct;
+use App\Models\PurifiedWaterSupplier;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -172,11 +173,13 @@ class OrderService
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->values();
-        $products = PurifiedWaterProduct::whereIn('id', $productIds)
+        $products = PurifiedWaterProduct::with('supplier')
+            ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
 
         $lineItems = [];
+        $selectedSupplierIds = [];
         $totalQty = 0;
         $totalPrice = 0.0;
 
@@ -185,9 +188,18 @@ class OrderService
             /** @var PurifiedWaterProduct|null $product */
             $product = $products->get($productId);
 
-            if (!$product || !$product->is_active) {
+            $supplier = $product?->supplier;
+
+            if (!$product || !$product->is_active || !$supplier || !$supplier->is_active) {
                 throw ValidationException::withMessages([
                     "purified_items.{$i}.purified_water_product_id" => ['The selected purified water product is no longer available.'],
+                ]);
+            }
+
+            $selectedSupplierIds[$supplier->id] = true;
+            if (count($selectedSupplierIds) > 1) {
+                throw ValidationException::withMessages([
+                    'purified_items' => ['Please choose purified water products from one supplier per order.'],
                 ]);
             }
 
@@ -196,13 +208,18 @@ class OrderService
             $lineTotal = round($unitPrice * $quantity, 2);
             $unitLitres = $this->litresFromWaterSize($product->water_size);
             $lineLitres = $unitLitres !== null ? $unitLitres * $quantity : null;
+            $supplierName = $supplier->supplier_name;
+            $productName = $product->product_name ?: $product->brand_name;
 
             $lineItems[] = [
                 'item_type' => Order::WATER_TYPE_PURIFIED,
                 'purified_water_product_id' => $product->id,
-                'brand_name' => $product->brand_name,
+                'supplier_id' => $supplier->id,
+                'supplier_name' => $supplierName,
+                'brand_name' => $supplierName,
+                'product_name' => $productName,
                 'water_size' => $product->water_size,
-                'quantity_label' => $product->brand_name . ' ' . $product->water_size,
+                'quantity_label' => trim($supplierName . ' ' . $productName . ' ' . $product->water_size),
                 'quantity' => $quantity,
                 'unit_price' => $unitPrice,
                 'quantity_liters' => $lineLitres,
@@ -242,6 +259,7 @@ class OrderService
      *   prices: array<string,float>,
      *   tiers: int[],
      *   price_list_categories: array<int,array>,
+     *   purified_water_suppliers: array<int,array>,
      *   purified_water_products: array<int,array>,
      *   commission_percent: float,
      *   customer_payfast_enabled: bool,
@@ -260,6 +278,7 @@ class OrderService
                     'prices' => $settings['delivery_prices'],
                     'tiers' => $settings['volume_tiers'],
                     'price_list_categories' => $settings['price_list_categories'],
+                    'purified_water_suppliers' => $this->getActivePurifiedWaterSuppliers(),
                     'purified_water_products' => $this->getActivePurifiedWaterProducts(),
                     'commission_percent' => $settings['commission_percent'],
                     'customer_payfast_enabled' => $settings['customer_payfast_enabled'],
@@ -274,23 +293,84 @@ class OrderService
      */
     private function getActivePurifiedWaterProducts(): array
     {
-        if (!Schema::hasTable('purified_water_products')) {
+        if (!Schema::hasTable('purified_water_products')
+            || !Schema::hasTable('purified_water_suppliers')
+            || !Schema::hasColumn('purified_water_products', 'supplier_id')) {
             return [];
         }
 
-        return PurifiedWaterProduct::active()
-            ->orderBy('brand_name')
+        return PurifiedWaterProduct::query()
+            ->with('supplier')
+            ->availableToCustomers()
+            ->orderByRaw('display_order IS NULL')
+            ->orderBy('display_order')
+            ->orderBy('product_name')
             ->orderBy('water_size')
             ->get()
-            ->map(static fn (PurifiedWaterProduct $product): array => [
-                'id' => $product->id,
-                'brand_name' => $product->brand_name,
-                'water_size' => $product->water_size,
-                'selling_price' => (float) $product->selling_price,
-                'image_url' => $product->image_url,
-                'is_active' => $product->is_active,
-                'created_at' => $product->created_at,
-                'updated_at' => $product->updated_at,
+            ->map(static function (PurifiedWaterProduct $product): array {
+                $supplier = $product->supplier;
+                $supplierName = $supplier?->supplier_name ?? $product->brand_name;
+                $productName = $product->product_name ?: $product->brand_name;
+
+                return [
+                    'id' => $product->id,
+                    'supplier_id' => $product->supplier_id,
+                    'supplier' => $supplier ? [
+                        'id' => $supplier->id,
+                        'supplier_name' => $supplier->supplier_name,
+                        'logo_url' => $supplier->logo_url,
+                        'is_active' => $supplier->is_active,
+                    ] : null,
+                    'supplier_name' => $supplierName,
+                    'brand_name' => $supplierName,
+                    'product_name' => $productName,
+                    'water_size' => $product->water_size,
+                    'selling_price' => (float) $product->selling_price,
+                    'image_url' => $product->image_url,
+                    'is_active' => $product->is_active,
+                    'display_order' => $product->display_order,
+                    'created_at' => $product->created_at,
+                    'updated_at' => $product->updated_at,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function getActivePurifiedWaterSuppliers(): array
+    {
+        if (!Schema::hasTable('purified_water_suppliers')) {
+            return [];
+        }
+
+        $query = PurifiedWaterSupplier::query()
+            ->active()
+            ->orderBy('supplier_name');
+
+        if (Schema::hasTable('purified_water_products')
+            && Schema::hasColumn('purified_water_products', 'supplier_id')) {
+            $query->withCount([
+                'products as active_products_count' => static fn ($products) => $products->active(),
+            ]);
+        }
+
+        return $query
+            ->get()
+            ->map(static fn (PurifiedWaterSupplier $supplier): array => [
+                'id' => $supplier->id,
+                'supplier_name' => $supplier->supplier_name,
+                'logo_url' => $supplier->logo_url,
+                'description' => $supplier->description,
+                'contact_number' => $supplier->contact_number,
+                'email' => $supplier->email,
+                'physical_address' => $supplier->physical_address,
+                'is_active' => $supplier->is_active,
+                'active_products_count' => $supplier->active_products_count ?? null,
+                'created_at' => $supplier->created_at,
+                'updated_at' => $supplier->updated_at,
             ])
             ->values()
             ->all();

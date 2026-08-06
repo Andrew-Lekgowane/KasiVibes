@@ -9,7 +9,17 @@ import type { SelectOption } from '@/components/ui/Input'
 import { LocationPicker } from '@/components/maps/LocationPicker'
 import { authApi, orderApi, getErrorFields, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import type { CreateOrderPayload, CustomerPaymentMethod, DeliveryType, PriceListPrice, PublicPricing, SavedLocation, WaterType } from '@/lib/types'
+import type {
+  CreateOrderPayload,
+  CustomerPaymentMethod,
+  DeliveryType,
+  PriceListPrice,
+  PublicPricing,
+  PurifiedWaterProduct,
+  PurifiedWaterSupplier,
+  SavedLocation,
+  WaterType,
+} from '@/lib/types'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -32,6 +42,19 @@ function fmt(amount: number) {
   return `R ${amount.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+function initials(value: string | null | undefined): string {
+  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean)
+  const letters = parts.length > 1
+    ? `${parts[0][0]}${parts[1][0]}`
+    : (parts[0] ?? 'PW').slice(0, 2)
+
+  return letters.toUpperCase()
+}
+
+function purifiedProductName(product: PurifiedWaterProduct): string {
+  return product.product_name?.trim() || product.brand_name
+}
+
 // ─── Utility: generate unique location ID
 function generateLocationId(): string {
   return `loc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
@@ -50,6 +73,7 @@ interface OrderFormState {
   water_type: WaterType
   price_list_category_id: number | ''
   tanks: TankItem[]
+  selected_purified_supplier_id: number | null
   purified_quantities: Record<number, number>
   delivery_type: DeliveryType
   scheduled_at: string
@@ -68,6 +92,7 @@ function makeInitialState(): OrderFormState {
     water_type: WATER_TYPE_CLEAN,
     price_list_category_id: '',
     tanks:         [{ id: nextTankId++, price_id: '' }],
+    selected_purified_supplier_id: null,
     purified_quantities: {},
     delivery_type: 'asap',
     scheduled_at:  '',
@@ -95,6 +120,9 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   const [pricingError, setPricingError]   = useState<string | null>(null)
   const [form, setForm]                   = useState<OrderFormState>(makeInitialState)
   const [errors, setErrors]               = useState<Partial<Record<string, string>>>({})
+  const [supplierProducts, setSupplierProducts] = useState<PurifiedWaterProduct[]>([])
+  const [supplierProductsLoading, setSupplierProductsLoading] = useState(false)
+  const [supplierProductsError, setSupplierProductsError] = useState<string | null>(null)
   const [locationLoading, setLocationLoading] = useState<boolean>(false)
   const [locationNameInput, setLocationNameInput] = useState<string>('')
   const [showLocationNameModal, setShowLocationNameModal] = useState<boolean>(false)
@@ -137,7 +165,11 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   const selectedPriceById = new Map<number, PriceListPrice>(
     selectedPrices.map((price) => [price.id as number, price])
   )
-  const purifiedProducts = pricing?.purified_water_products?.filter((product) => product.is_active) ?? []
+  const purifiedSuppliers = pricing?.purified_water_suppliers?.filter((supplier) => supplier.is_active) ?? []
+  const selectedPurifiedSupplier = purifiedSuppliers.find(
+    (supplier) => supplier.id === form.selected_purified_supplier_id
+  ) ?? null
+  const selectedSupplierProducts = supplierProducts.filter((product) => product.is_active)
 
   const quantityOptions: SelectOption[] = [
     { value: '', label: 'Select Water Option' },
@@ -153,7 +185,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         return sum + (p ? Number(p.price) : 0)
       }, 0)
     : 0
-  const selectedPurifiedRows = purifiedProducts
+  const selectedPurifiedRows = selectedSupplierProducts
     .map((product) => ({
       product,
       quantity: form.purified_quantities[product.id] ?? 0,
@@ -195,12 +227,23 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
   }
 
   function setWaterType(value: WaterType): void {
-    setForm((prev) => ({ ...prev, water_type: value }))
+    setForm((prev) => ({
+      ...prev,
+      water_type: value,
+      selected_purified_supplier_id: value === WATER_TYPE_PURIFIED ? prev.selected_purified_supplier_id : null,
+      purified_quantities: value === WATER_TYPE_PURIFIED ? prev.purified_quantities : {},
+    }))
+    if (value === WATER_TYPE_CLEAN) {
+      setSupplierProducts([])
+      setSupplierProductsError(null)
+      setSupplierProductsLoading(false)
+    }
     setErrors((prev) => {
       const next = { ...prev }
       delete next.water_type
       delete next.price_list_category_id
       delete next.tanks
+      delete next.purified_supplier
       delete next.purified_items
       return next
     })
@@ -219,10 +262,48 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       return { ...prev, purified_quantities: quantities }
     })
     clearError('purified_items')
+    clearError('purified_supplier')
   }
 
   function adjustPurifiedQuantity(productId: number, delta: number): void {
     setPurifiedQuantity(productId, (form.purified_quantities[productId] ?? 0) + delta)
+  }
+
+  async function selectPurifiedSupplier(supplier: PurifiedWaterSupplier): Promise<void> {
+    setForm((prev) => ({
+      ...prev,
+      selected_purified_supplier_id: supplier.id,
+      purified_quantities: {},
+    }))
+    setSupplierProducts([])
+    setSupplierProductsError(null)
+    clearError('purified_supplier')
+    clearError('purified_items')
+    setSupplierProductsLoading(true)
+
+    try {
+      const products = await orderApi.purifiedWaterProducts(supplier.id)
+      setSupplierProducts(products)
+    } catch (err) {
+      const message = getErrorMessage(err)
+      setSupplierProductsError(message)
+      toast.error(message)
+    } finally {
+      setSupplierProductsLoading(false)
+    }
+  }
+
+  function changePurifiedSupplier(): void {
+    setForm((prev) => ({
+      ...prev,
+      selected_purified_supplier_id: null,
+      purified_quantities: {},
+    }))
+    setSupplierProducts([])
+    setSupplierProductsError(null)
+    setSupplierProductsLoading(false)
+    clearError('purified_supplier')
+    clearError('purified_items')
   }
 
   function setPriceListCategory(value: string): void {
@@ -371,8 +452,16 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
       form.tanks.forEach((t, i) => {
         if (t.price_id === '') e[`tank_${i}`] = 'Select a size for each tank.'
       })
-    } else if (purifiedProducts.length === 0) {
-      e.purified_items = 'No purified water products are available right now.'
+    } else if (purifiedSuppliers.length === 0) {
+      e.purified_supplier = 'No purified water suppliers are available right now.'
+    } else if (!form.selected_purified_supplier_id) {
+      e.purified_supplier = 'Choose a purified water supplier first.'
+    } else if (supplierProductsLoading) {
+      e.purified_items = 'Supplier products are still loading.'
+    } else if (supplierProductsError) {
+      e.purified_items = supplierProductsError
+    } else if (selectedSupplierProducts.length === 0) {
+      e.purified_items = 'No purified water products are available from this supplier right now.'
     } else if (selectedPurifiedRows.length === 0) {
       e.purified_items = 'Choose at least one purified water product.'
     }
@@ -488,6 +577,10 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
         nextErrors.purified_items = purifiedItemsError
       }
 
+      if (fieldErrors.purified_supplier) {
+        nextErrors.purified_supplier = fieldErrors.purified_supplier
+      }
+
       if (Object.keys(nextErrors).length > 0) {
         setErrors((prev) => ({ ...prev, ...nextErrors }))
       }
@@ -590,80 +683,156 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           )}
         </>
       ) : (
-        <div className="space-y-3">
-          <label className="block text-sm font-medium text-gray-700">Purified Water Products</label>
+        <div className="space-y-4">
+          {!selectedPurifiedSupplier ? (
+            <div className="space-y-3">
+              <label className="block text-sm font-medium text-gray-700">Purified Water Suppliers</label>
 
-          {purifiedProducts.length === 0 ? (
-            <div className="rounded-lg border border-yellow-100 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-              No purified water products are available right now.
+              {purifiedSuppliers.length === 0 ? (
+                <div className="rounded-lg border border-yellow-100 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+                  No purified water suppliers are available right now.
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {purifiedSuppliers.map((supplier) => {
+                    const hasProducts = supplier.active_products_count === null
+                      || supplier.active_products_count === undefined
+                      || supplier.active_products_count > 0
+
+                    return (
+                      <div
+                        key={supplier.id}
+                        className="rounded-lg border border-water-100 bg-white px-4 py-4 shadow-sm transition hover:border-water-200 hover:bg-water-50/40"
+                      >
+                        <div className="mx-auto h-20 w-20 overflow-hidden rounded-lg border border-water-100 bg-water-50">
+                          {supplier.logo_url ? (
+                            <img src={supplier.logo_url} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-lg font-black text-water-700">
+                              {initials(supplier.supplier_name)}
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-3 min-w-0 text-center">
+                          <p className="truncate text-sm font-bold text-navy-900">{supplier.supplier_name}</p>
+                          {supplier.description && (
+                            <p className="mt-1 line-clamp-2 text-xs text-gray-500">{supplier.description}</p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="mt-4 w-full"
+                          disabled={!hasProducts || supplierProductsLoading}
+                          loading={supplierProductsLoading && form.selected_purified_supplier_id === supplier.id}
+                          onClick={() => void selectPurifiedSupplier(supplier)}
+                        >
+                          {hasProducts ? 'View Products' : 'No Products'}
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {errors.purified_supplier && <p className="text-sm text-red-500">{errors.purified_supplier}</p>}
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {purifiedProducts.map((product) => {
-                const quantity = form.purified_quantities[product.id] ?? 0
-                const price = Number(product.selling_price)
+            <div className="space-y-3">
+              <div className="flex flex-col gap-2 rounded-lg border border-water-100 bg-water-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-water-600">Selected Supplier</p>
+                  <p className="truncate text-sm font-bold text-navy-900">{selectedPurifiedSupplier.supplier_name}</p>
+                </div>
+                <Button type="button" size="sm" variant="secondary" onClick={changePurifiedSupplier}>
+                  Change Supplier
+                </Button>
+              </div>
 
-                return (
-                  <div
-                    key={product.id}
-                    className={[
-                      'rounded-lg border px-3 py-3 transition',
-                      quantity > 0 ? 'border-water-400 bg-water-50 ring-1 ring-water-100' : 'border-water-100 bg-white hover:bg-water-50/40',
-                    ].join(' ')}
-                  >
-                    <div className="flex gap-3">
-                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-water-100 bg-water-50">
-                        {product.image_url ? (
-                          <img
-                            src={product.image_url}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-sm font-bold text-water-700">
-                            {product.brand_name.slice(0, 2).toUpperCase()}
+              <label className="block text-sm font-medium text-gray-700">Purified Water Products</label>
+
+              {supplierProductsLoading ? (
+                <div className="flex items-center justify-center rounded-lg border border-water-100 bg-white py-8">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-water-600" />
+                </div>
+              ) : supplierProductsError ? (
+                <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {supplierProductsError}
+                </div>
+              ) : selectedSupplierProducts.length === 0 ? (
+                <div className="rounded-lg border border-yellow-100 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+                  No purified water products are available from this supplier right now.
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {selectedSupplierProducts.map((product) => {
+                    const quantity = form.purified_quantities[product.id] ?? 0
+                    const price = Number(product.selling_price)
+                    const productName = purifiedProductName(product)
+
+                    return (
+                      <div
+                        key={product.id}
+                        className={[
+                          'rounded-lg border px-3 py-3 transition',
+                          quantity > 0 ? 'border-water-400 bg-water-50 ring-1 ring-water-100' : 'border-water-100 bg-white hover:bg-water-50/40',
+                        ].join(' ')}
+                      >
+                        <div className="flex gap-3">
+                          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-water-100 bg-water-50">
+                            {product.image_url ? (
+                              <img
+                                src={product.image_url}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-sm font-bold text-water-700">
+                                {initials(productName)}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-navy-900">{product.brand_name}</p>
-                        <p className="mt-0.5 text-xs font-semibold text-water-700">{product.water_size}</p>
-                        <p className="mt-1 text-sm font-bold text-green-700">{fmt(price)}</p>
-                      </div>
-                    </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-navy-900">{productName}</p>
+                            <p className="mt-0.5 text-xs font-semibold text-water-700">{product.water_size}</p>
+                            <p className="mt-1 text-sm font-bold text-green-700">{fmt(price)}</p>
+                          </div>
+                        </div>
 
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium text-gray-500">Quantity</span>
-                      <div className="grid grid-cols-[36px_44px_36px] items-center overflow-hidden rounded-lg border border-water-100 bg-white">
-                        <button
-                          type="button"
-                          disabled={quantity <= 0}
-                          onClick={() => adjustPurifiedQuantity(product.id, -1)}
-                          className="grid h-9 place-items-center text-lg font-bold text-water-700 hover:bg-water-50 disabled:cursor-not-allowed disabled:text-gray-300"
-                          aria-label={`Decrease ${product.brand_name} ${product.water_size}`}
-                        >
-                          -
-                        </button>
-                        <span className="grid h-9 place-items-center border-x border-water-100 text-sm font-bold text-navy-900 tabular-nums">
-                          {quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => adjustPurifiedQuantity(product.id, 1)}
-                          className="grid h-9 place-items-center text-lg font-bold text-water-700 hover:bg-water-50"
-                          aria-label={`Increase ${product.brand_name} ${product.water_size}`}
-                        >
-                          +
-                        </button>
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <span className="text-xs font-medium text-gray-500">Quantity</span>
+                          <div className="grid grid-cols-[36px_44px_36px] items-center overflow-hidden rounded-lg border border-water-100 bg-white">
+                            <button
+                              type="button"
+                              disabled={quantity <= 0}
+                              onClick={() => adjustPurifiedQuantity(product.id, -1)}
+                              className="grid h-9 place-items-center text-lg font-bold text-water-700 hover:bg-water-50 disabled:cursor-not-allowed disabled:text-gray-300"
+                              aria-label={`Decrease ${productName} ${product.water_size}`}
+                            >
+                              -
+                            </button>
+                            <span className="grid h-9 place-items-center border-x border-water-100 text-sm font-bold text-navy-900 tabular-nums">
+                              {quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => adjustPurifiedQuantity(product.id, 1)}
+                              className="grid h-9 place-items-center text-lg font-bold text-water-700 hover:bg-water-50"
+                              aria-label={`Increase ${productName} ${product.water_size}`}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                )
-              })}
+                    )
+                  })}
+                </div>
+              )}
+
+              {errors.purified_items && <p className="text-sm text-red-500">{errors.purified_items}</p>}
             </div>
           )}
-
-          {errors.purified_items && <p className="text-sm text-red-500">{errors.purified_items}</p>}
         </div>
       )}
 
@@ -688,7 +857,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
               {selectedPurifiedRows.map((row) => (
                 <li key={row.product.id} className="flex justify-between gap-3">
                   <span className="min-w-0 truncate">
-                    {row.product.brand_name} {row.product.water_size} x {row.quantity}
+                    {purifiedProductName(row.product)} {row.product.water_size} x {row.quantity}
                   </span>
                   <span className="shrink-0">{fmt(row.unitPrice * row.quantity)}</span>
                 </li>
@@ -703,7 +872,7 @@ export function OrderForm({ onClose }: OrderFormProps): React.JSX.Element {
           </div>
           <p className="text-xs text-water-500 mt-1">
             {form.water_type === WATER_TYPE_PURIFIED
-              ? `Purified Water · ${selectedPurifiedRows.length} selected product${selectedPurifiedRows.length === 1 ? '' : 's'}.`
+              ? `${selectedPurifiedSupplier?.supplier_name ?? 'Purified Water'} · ${selectedPurifiedRows.length} selected product${selectedPurifiedRows.length === 1 ? '' : 's'}.`
               : (
                 <>
                   {selectedCategory?.name ?? 'Selected price list'}

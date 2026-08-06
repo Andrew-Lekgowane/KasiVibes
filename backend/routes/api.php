@@ -13,6 +13,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\OrderTrackingController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurifiedWaterProductController;
+use App\Http\Controllers\PurifiedWaterSupplierController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SupportController;
 use App\Support\AdminPermissions;
@@ -32,6 +33,8 @@ Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/payments/payfast/notify', [PaymentController::class, 'payfastNotify']);
 Route::post('/orders/payfast/notify', [OrderController::class, 'payfastNotify']);
 Route::get('/pricing', [OrderController::class, 'pricing'])
+    ->middleware(['frontend_origin', 'throttle:public-pricing']);
+Route::get('/purified-water-suppliers', [PurifiedWaterSupplierController::class, 'active'])
     ->middleware(['frontend_origin', 'throttle:public-pricing']);
 Route::get('/purified-water-products', [PurifiedWaterProductController::class, 'active'])
     ->middleware(['frontend_origin', 'throttle:public-pricing']);
@@ -164,7 +167,20 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/settings',                   [AdminController::class, 'updateSettings'])
             ->middleware('can:' . AdminPermissions::MANAGE_SETTINGS);
 
-        // Purified water product catalogue
+        // Purified water marketplace catalogue
+        Route::get('/purified-water-suppliers',       [PurifiedWaterSupplierController::class, 'index'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+        Route::post('/purified-water-suppliers',      [PurifiedWaterSupplierController::class, 'store'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+        Route::get('/purified-water-suppliers/{purifiedWaterSupplier}', [PurifiedWaterSupplierController::class, 'show'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+        Route::patch('/purified-water-suppliers/{purifiedWaterSupplier}', [PurifiedWaterSupplierController::class, 'update'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+        Route::post('/purified-water-suppliers/{purifiedWaterSupplier}', [PurifiedWaterSupplierController::class, 'update'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+        Route::delete('/purified-water-suppliers/{purifiedWaterSupplier}', [PurifiedWaterSupplierController::class, 'destroy'])
+            ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
+
         Route::get('/purified-water-products',       [PurifiedWaterProductController::class, 'index'])
             ->middleware('can:' . AdminPermissions::MANAGE_PURIFIED_WATER_PRODUCTS);
         Route::post('/purified-water-products',      [PurifiedWaterProductController::class, 'store'])

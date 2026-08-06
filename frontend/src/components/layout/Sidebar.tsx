@@ -188,6 +188,17 @@ const adminNav: NavItem[] = [
     ),
   },
   {
+    href: '/admin/purified-water-suppliers',
+    label: 'Purified Suppliers',
+    permission: ADMIN_PERMISSIONS.MANAGE_PURIFIED_WATER_PRODUCTS,
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M3 7l9-4 9 4-9 4-9-4zm0 5l9 4 9-4M3 17l9 4 9-4" />
+      </svg>
+    ),
+  },
+  {
     href: '/admin/purified-water-products',
     label: 'Purified Products',
     permission: ADMIN_PERMISSIONS.MANAGE_PURIFIED_WATER_PRODUCTS,

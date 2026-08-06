@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
-import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { EmptyState } from '@/components/ui/Card'
@@ -21,12 +20,14 @@ import {
   TableToolbar,
 } from '@/components/ui/Table'
 import { adminApi, getErrorFields, getErrorMessage } from '@/lib/api'
-import type { PaginatedResponse, PurifiedWaterProduct } from '@/lib/types'
+import type { PaginatedResponse, PurifiedWaterProduct, PurifiedWaterSupplier } from '@/lib/types'
 
 interface ProductForm {
-  brand_name: string
+  supplier_id: number | ''
+  product_name: string
   water_size: string
   selling_price: string
+  display_order: string
   is_active: boolean
   product_image: File | null
   remove_product_image: boolean
@@ -42,23 +43,109 @@ function fmt(amount: number | string): string {
   return `R ${Number(amount).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+function initials(value: string | null | undefined): string {
+  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean)
+  const letters = parts.length > 1
+    ? `${parts[0][0]}${parts[1][0]}`
+    : (parts[0] ?? 'PW').slice(0, 2)
+
+  return letters.toUpperCase()
+}
+
+function supplierName(product: PurifiedWaterProduct): string {
+  return product.supplier?.supplier_name ?? product.supplier_name ?? product.brand_name
+}
+
+function productName(product: PurifiedWaterProduct): string {
+  return product.product_name?.trim() || product.brand_name
+}
+
 function emptyForm(product?: PurifiedWaterProduct | null): ProductForm {
   return {
-    brand_name: product?.brand_name ?? '',
+    supplier_id: product?.supplier_id ?? '',
+    product_name: product ? productName(product) : '',
     water_size: product?.water_size ?? '',
     selling_price: product ? String(product.selling_price) : '',
+    display_order: product?.display_order !== null && product?.display_order !== undefined ? String(product.display_order) : '',
     is_active: product?.is_active ?? true,
     product_image: null,
     remove_product_image: false,
   }
 }
 
+function ProductImage({ product, size = 'md' }: { product: PurifiedWaterProduct; size?: 'sm' | 'md' | 'lg' }) {
+  const sizeClasses = {
+    sm: 'h-12 w-12 text-xs',
+    md: 'h-16 w-16 text-sm',
+    lg: 'h-24 w-24 text-xl',
+  }
+
+  return (
+    <div className={[sizeClasses[size], 'overflow-hidden rounded-lg border border-water-100 bg-water-50'].join(' ')}>
+      {product.image_url ? (
+        <img src={product.image_url} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center font-black text-water-700">
+          {initials(productName(product))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ProductViewModal({
+  product,
+  onClose,
+}: {
+  product: PurifiedWaterProduct
+  onClose: () => void
+}) {
+  return (
+    <Modal open onClose={onClose} title="View Purified Product" maxWidth="lg">
+      <div className="space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <ProductImage product={product} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-bold text-navy-900">{productName(product)}</h3>
+              <Badge color={product.is_active ? 'green' : 'gray'}>
+                {product.is_active ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm font-semibold text-water-700">{supplierName(product)}</p>
+            <p className="mt-3 text-2xl font-black text-green-700">{fmt(product.selling_price)}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-water-600">Water Size</p>
+            <p className="mt-1 text-sm font-semibold text-navy-900">{product.water_size}</p>
+          </div>
+          <div className="rounded-lg border border-water-100 bg-water-50 px-3 py-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-water-600">Display Order</p>
+            <p className="mt-1 text-sm font-semibold text-navy-900">{product.display_order ?? 'Not set'}</p>
+          </div>
+        </div>
+
+        <Button className="w-full" variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 function ProductModal({
   product,
+  suppliers,
+  suppliersLoading,
   onClose,
   onSaved,
 }: {
   product?: PurifiedWaterProduct | null
+  suppliers: PurifiedWaterSupplier[]
+  suppliersLoading: boolean
   onClose: () => void
   onSaved: () => void
 }) {
@@ -73,12 +160,18 @@ function ProductModal({
   }
 
   async function save(): Promise<void> {
-    const brandName = form.brand_name.trim()
+    const supplierId = typeof form.supplier_id === 'number' ? form.supplier_id : Number(form.supplier_id)
+    const name = form.product_name.trim()
     const waterSize = form.water_size.trim()
     const price = Number(form.selling_price)
+    const displayOrder = form.display_order.trim() === '' ? null : Number(form.display_order)
 
-    if (!brandName) {
-      toast.error('Brand name is required.')
+    if (!supplierId || Number.isNaN(supplierId)) {
+      toast.error('Supplier is required.')
+      return
+    }
+    if (!name) {
+      toast.error('Product name is required.')
       return
     }
     if (!waterSize) {
@@ -89,13 +182,19 @@ function ProductModal({
       toast.error('Enter a valid selling price.')
       return
     }
+    if (displayOrder !== null && (!Number.isInteger(displayOrder) || displayOrder < 0)) {
+      toast.error('Display order must be a whole number.')
+      return
+    }
 
     setSaving(true)
     try {
       const payload = {
-        brand_name: brandName,
+        supplier_id: supplierId,
+        product_name: name,
         water_size: waterSize,
         selling_price: price,
+        display_order: displayOrder,
         is_active: form.is_active,
         product_image: form.product_image,
         remove_product_image: form.remove_product_image,
@@ -121,24 +220,44 @@ function ProductModal({
   return (
     <Modal open onClose={onClose} title={editing ? 'Edit Purified Product' : 'Create Purified Product'} maxWidth="lg">
       <div className="space-y-4">
+        {suppliers.length === 0 && !suppliersLoading && (
+          <div className="rounded-lg border border-yellow-100 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+            Create a purified water supplier before adding products.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <NativeSelect
+            label="Supplier"
+            value={form.supplier_id}
+            error={errors.supplier_id}
+            disabled={suppliersLoading}
+            onChange={(event) => set('supplier_id', event.target.value === '' ? '' : Number(event.target.value))}
+            required
+          >
+            <option value="">{suppliersLoading ? 'Loading suppliers...' : 'Select Supplier'}</option>
+            {suppliers.map((supplier) => (
+              <option key={supplier.id} value={supplier.id}>{supplier.supplier_name}</option>
+            ))}
+          </NativeSelect>
           <Input
-            label="Brand Name"
-            value={form.brand_name}
-            error={errors.brand_name}
-            onChange={(event) => set('brand_name', event.target.value)}
+            label="Product Name"
+            value={form.product_name}
+            error={errors.product_name}
+            placeholder="e.g. 20L Refillable Bottle"
+            onChange={(event) => set('product_name', event.target.value)}
             required
           />
           <Input
             label="Water Size"
             value={form.water_size}
             error={errors.water_size}
-            placeholder="e.g. 5L, 10L, 20L"
+            placeholder="e.g. 500ml, 5L, 10L, 20L"
             onChange={(event) => set('water_size', event.target.value)}
             required
           />
           <Input
-            label="Selling Price"
+            label="Product Price"
             type="number"
             min="0"
             step="0.01"
@@ -146,6 +265,15 @@ function ProductModal({
             error={errors.selling_price}
             onChange={(event) => set('selling_price', event.target.value)}
             required
+          />
+          <Input
+            label="Display Order"
+            type="number"
+            min="0"
+            step="1"
+            value={form.display_order}
+            error={errors.display_order}
+            onChange={(event) => set('display_order', event.target.value)}
           />
           <NativeSelect
             label="Availability Status"
@@ -176,7 +304,7 @@ function ProductModal({
 
           {product?.image_url && !form.product_image && (
             <div className="mt-3 flex items-center gap-3 rounded-lg bg-water-50 px-3 py-2">
-              <img src={product.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+              <ProductImage product={product} size="sm" />
               <label className="flex items-center gap-2 text-sm text-gray-600">
                 <input
                   type="checkbox"
@@ -191,7 +319,7 @@ function ProductModal({
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button className="flex-1" loading={saving} onClick={() => void save()}>
+          <Button className="flex-1" loading={saving} disabled={suppliers.length === 0} onClick={() => void save()}>
             {editing ? 'Save Product' : 'Create Product'}
           </Button>
           <Button className="flex-1" variant="secondary" disabled={saving} onClick={onClose}>
@@ -205,15 +333,31 @@ function ProductModal({
 
 export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
   const [data, setData] = useState<PaginatedResponse<PurifiedWaterProduct> | null>(null)
+  const [suppliers, setSuppliers] = useState<PurifiedWaterSupplier[]>([])
+  const [suppliersLoading, setSuppliersLoading] = useState(true)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [supplierFilter, setSupplierFilter] = useState<number | ''>('')
   const [page, setPage] = useState(1)
+  const [viewingProduct, setViewingProduct] = useState<PurifiedWaterProduct | null>(null)
   const [editingProduct, setEditingProduct] = useState<PurifiedWaterProduct | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleteProduct, setDeleteProduct] = useState<PurifiedWaterProduct | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const loadSuppliers = useCallback(async (): Promise<void> => {
+    setSuppliersLoading(true)
+    try {
+      const result = await adminApi.purifiedWaterSuppliers({ page: 1, per_page: 100 })
+      setSuppliers(result.data)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setSuppliersLoading(false)
+    }
+  }, [])
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -221,6 +365,7 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
       const result = await adminApi.purifiedWaterProducts({
         search: search || undefined,
         status: status as 'active' | 'inactive' | '',
+        supplier_id: supplierFilter,
         page,
       })
       setData(result)
@@ -232,8 +377,9 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
     } finally {
       setLoading(false)
     }
-  }, [page, search, status])
+  }, [page, search, status, supplierFilter])
 
+  useEffect(() => { void loadSuppliers() }, [loadSuppliers])
   useEffect(() => { void load() }, [load])
 
   async function confirmDelete(): Promise<void> {
@@ -267,22 +413,38 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
           />
         ) : (
           <Table
-            minWidth="860px"
+            minWidth="960px"
             toolbar={
               <TableToolbar
                 searchValue={search}
-                searchPlaceholder="Search brand or size..."
+                searchPlaceholder="Search supplier, product, or size..."
                 onSearchChange={(value) => { setSearch(value); setPage(1) }}
                 filters={
-                  <NativeSelect
-                    value={status}
-                    onChange={(event) => { setStatus(event.target.value); setPage(1) }}
-                    className="h-11 w-full sm:w-40"
-                  >
-                    {STATUS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
-                    ))}
-                  </NativeSelect>
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                    <NativeSelect
+                      value={supplierFilter}
+                      disabled={suppliersLoading}
+                      onChange={(event) => {
+                        setSupplierFilter(event.target.value === '' ? '' : Number(event.target.value))
+                        setPage(1)
+                      }}
+                      className="h-11 w-full sm:w-52"
+                    >
+                      <option value="">{suppliersLoading ? 'Loading suppliers...' : 'All Suppliers'}</option>
+                      {suppliers.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>{supplier.supplier_name}</option>
+                      ))}
+                    </NativeSelect>
+                    <NativeSelect
+                      value={status}
+                      onChange={(event) => { setStatus(event.target.value); setPage(1) }}
+                      className="h-11 w-full sm:w-40"
+                    >
+                      {STATUS_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </NativeSelect>
+                  </div>
                 }
                 primaryActions={[
                   {
@@ -296,7 +458,10 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
                   {
                     label: 'Refresh',
                     icon: 'refresh',
-                    onClick: () => void load(),
+                    onClick: () => {
+                      void loadSuppliers()
+                      void load()
+                    },
                   },
                 ]}
               />
@@ -313,7 +478,7 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
               />
             }
           >
-            <TableHead columns={['Image', 'Brand', 'Size', 'Price', 'Status', 'Created Date', 'Actions']} />
+            <TableHead columns={['Product Image', 'Supplier', 'Product Name', 'Size', 'Price', 'Status', 'Actions']} />
             <TableBody>
               {products.length === 0 ? (
                 <TableRow>
@@ -325,17 +490,10 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
                 products.map((product) => (
                   <TableRow key={product.id}>
                     <TableCell>
-                      <div className="h-12 w-12 overflow-hidden rounded-lg border border-water-100 bg-water-50">
-                        {product.image_url ? (
-                          <img src={product.image_url} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs font-bold text-water-700">
-                            {product.brand_name.slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
+                      <ProductImage product={product} size="sm" />
                     </TableCell>
-                    <TableCell className="font-semibold text-gray-800">{product.brand_name}</TableCell>
+                    <TableCell className="font-semibold text-gray-800">{supplierName(product)}</TableCell>
+                    <TableCell className="font-semibold text-gray-800">{productName(product)}</TableCell>
                     <TableCell>{product.water_size}</TableCell>
                     <TableCell className="font-semibold text-green-700">{fmt(product.selling_price)}</TableCell>
                     <TableCell>
@@ -343,11 +501,11 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
                         {product.is_active ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-gray-400">
-                      {product.created_at ? format(new Date(product.created_at), 'dd MMM yyyy') : '—'}
-                    </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => setViewingProduct(product)}>
+                          View
+                        </Button>
                         <Button size="sm" variant="secondary" onClick={() => setEditingProduct(product)}>
                           Edit
                         </Button>
@@ -364,8 +522,17 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
         )}
       </div>
 
+      {viewingProduct && (
+        <ProductViewModal
+          product={viewingProduct}
+          onClose={() => setViewingProduct(null)}
+        />
+      )}
+
       {creating && (
         <ProductModal
+          suppliers={suppliers}
+          suppliersLoading={suppliersLoading}
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false)
@@ -377,6 +544,8 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
       {editingProduct && (
         <ProductModal
           product={editingProduct}
+          suppliers={suppliers}
+          suppliersLoading={suppliersLoading}
           onClose={() => setEditingProduct(null)}
           onSaved={() => {
             setEditingProduct(null)
@@ -387,7 +556,7 @@ export default function AdminPurifiedWaterProductsPage(): React.JSX.Element {
 
       <ConfirmModal
         open={deleteProduct !== null}
-        title={`Delete ${deleteProduct?.brand_name ?? 'product'}?`}
+        title={`Delete ${deleteProduct ? productName(deleteProduct) : 'product'}?`}
         message="This permanently deletes the purified water product. Existing orders keep their saved product details."
         confirmLabel="Yes, Delete Product"
         variant="danger"

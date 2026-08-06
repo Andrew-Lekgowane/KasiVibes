@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 class PlatformSetting extends Model
 {
-    public const PUBLIC_PRICING_CACHE_KEY = 'platform_settings.public_pricing.v2';
+    public const PUBLIC_PRICING_CACHE_KEY = 'platform_settings.public_pricing.v3';
 
     /** Hard fallbacks if the settings row is missing entirely. */
     public const DEFAULT_COMMISSION_PERCENT = 10.00;
