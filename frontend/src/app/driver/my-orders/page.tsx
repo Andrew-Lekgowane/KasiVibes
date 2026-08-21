@@ -25,7 +25,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
   const [actioning, setActioning] = useState(false)
 
   const orders  = data?.data ?? []
-  const active  = orders.filter((o) => ['accepted', 'in_progress'].includes(o.status))
+  const active  = orders.filter((o) => ['accepted', 'ready', 'in_progress'].includes(o.status))
   const history = orders.filter((o) => ['delivered', 'cancelled'].includes(o.status))
 
   async function confirmAction(): Promise<void> {
@@ -52,7 +52,7 @@ export default function DriverMyOrdersPage(): React.JSX.Element {
   }
 
   function renderActions(orderId: number, status: OrderStatus): React.ReactNode {
-    if (status === 'accepted') {
+    if (status === 'accepted' || status === 'ready') {
       return (
         <div className="flex gap-2 flex-wrap">
           <Button

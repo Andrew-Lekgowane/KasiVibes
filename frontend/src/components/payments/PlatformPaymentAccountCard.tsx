@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext'
 import { getStoredUser } from '@/lib/auth'
 
 const ACCOUNT_DETAILS = {
-  holder: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_HOLDER || 'WaterDrops Platform',
+  holder: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_HOLDER || 'KasiVibes Platform',
   bank: process.env.NEXT_PUBLIC_PLATFORM_BANK_NAME || 'Capitec Bank',
   accountNumber: process.env.NEXT_PUBLIC_PLATFORM_ACCOUNT_NUMBER || '2557502584',
   branchCode: process.env.NEXT_PUBLIC_PLATFORM_BRANCH_CODE || '470010',

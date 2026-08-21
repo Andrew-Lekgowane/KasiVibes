@@ -42,7 +42,7 @@ const ACTION_CONFIG: Record<
   },
   start: {
     title:        'Start delivery?',
-    message:      'This will mark the order as in progress and notify the customer that you are on your way.',
+    message:      'This will mark the order as in progress, request your live location and let the customer track your journey.',
     confirmLabel: 'Yes, Start Delivery',
     variant:      'primary',
   },
@@ -68,7 +68,7 @@ export default function DriverDashboard(): React.JSX.Element {
   const { data: mine,      refresh: refreshMine      } = useDriverOrders(driverApproved)
 
   const myOrders   = mine?.data ?? []
-  const active     = myOrders.filter((o) => ['accepted', 'in_progress'].includes(o.status))
+  const active     = myOrders.filter((o) => ['accepted', 'ready', 'in_progress'].includes(o.status))
   const delivered  = myOrders.filter((o) => o.status === 'delivered').length
   const totalAvail = available?.total ?? 0
 
@@ -197,7 +197,7 @@ export default function DriverDashboard(): React.JSX.Element {
                   showCreatedTime
                   actions={
                     <>
-                      {order.status === 'accepted' && (
+                      {['accepted', 'ready'].includes(order.status) && (
                         <>
                           <Button
                             size="sm"

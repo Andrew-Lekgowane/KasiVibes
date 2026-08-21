@@ -1,7 +1,7 @@
 // ─── Primitives ──────────────────────────────────────────────────────────────
 
-export type UserRole      = 'customer' | 'driver' | 'admin'
-export type OrderStatus   = 'pending' | 'accepted' | 'in_progress' | 'delivered' | 'cancelled'
+export type UserRole      = 'customer' | 'supplier' | 'driver' | 'admin'
+export type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'in_progress' | 'delivered' | 'cancelled'
 export type DeliveryType  = 'asap' | 'scheduled'
 export type CustomerPaymentMethod = 'pay_on_delivery' | 'payfast'
 export type WaterType = 'clean_drinkable_water' | 'purified_water'
@@ -233,6 +233,191 @@ export interface PublicPricing {
   customer_payfast_disabled_message: string
 }
 
+// ─── Marketplace ─────────────────────────────────────────────────────────────
+
+export type ListingStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'suspended'
+export type FulfillmentMethod = 'supplier_delivery' | 'request_driver'
+
+export interface MarketplaceCategory {
+  readonly id: number
+  name: string
+  slug: string
+  description?: string | null
+  image_url?: string | null
+  is_active: boolean
+  sort_order: number
+  products_count?: number
+}
+
+export interface MarketplaceSupplier {
+  readonly id: number
+  business_name: string
+  slug: string
+  logo_url?: string | null
+  banner_url?: string | null
+  description?: string | null
+  email?: string | null
+  phone?: string | null
+  address?: string | null
+  delivery_areas: string[]
+  business_hours: Record<string, string>
+  status: ListingStatus
+  rating_average: number
+  rating_count: number
+  store?: MarketplaceStore
+  products_count?: number
+  readonly created_at?: string
+  readonly updated_at?: string
+}
+
+export interface MarketplaceStore {
+  readonly id: number
+  supplier_id: number
+  name: string
+  slug: string
+  description?: string | null
+  logo_url?: string | null
+  banner_url?: string | null
+  address?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  delivery_radius_km: number
+  status: ListingStatus
+  rating_average: number
+  rating_count: number
+  supplier?: MarketplaceSupplier
+  products_count?: number
+}
+
+export interface MarketplaceProductImage {
+  readonly id: number
+  product_id: number
+  image_url: string
+  alt_text?: string | null
+  sort_order: number
+}
+
+export interface MarketplaceProduct {
+  readonly id: number
+  supplier_id: number
+  store_id: number
+  category_id: number
+  name: string
+  slug: string
+  description?: string | null
+  image_url?: string | null
+  images: MarketplaceProductImage[]
+  price: number
+  stock: number
+  weight?: number | null
+  unit: string
+  sku: string
+  status: ListingStatus
+  is_featured: boolean
+  rating_average: number
+  rating_count: number
+  category?: MarketplaceCategory
+  store?: MarketplaceStore
+  supplier?: MarketplaceSupplier
+}
+
+export interface MarketplaceOrderItem {
+  readonly id: number
+  product_id: number
+  product_name: string
+  sku?: string | null
+  quantity: number
+  unit_price: number
+  subtotal: number
+  metadata?: {
+    unit?: string
+    category?: string
+    image_url?: string | null
+  } | null
+  product?: MarketplaceProduct
+}
+
+export interface MarketplaceOrder {
+  readonly id: number
+  customer_id: number
+  supplier_id: number
+  store_id: number
+  checkout_reference?: string | null
+  stock_restored_at?: string | null
+  driver_id?: number | null
+  status: OrderStatus
+  delivery_type: DeliveryType
+  fulfillment_method: FulfillmentMethod
+  scheduled_at?: string | null
+  delivery_address: string
+  latitude?: number | null
+  longitude?: number | null
+  notes?: string | null
+  subtotal: number
+  delivery_fee: number
+  platform_commission: number
+  tax_total: number
+  discount_total: number
+  total: number
+  payment_method: CustomerPaymentMethod
+  payment_status: 'unpaid' | 'pending' | 'paid' | 'failed'
+  items: MarketplaceOrderItem[]
+  store?: MarketplaceStore
+  supplier?: MarketplaceSupplier
+  driver?: User | null
+  customer?: Pick<User, 'id' | 'name' | 'phone'>
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+export interface MarketplaceCheckoutResult {
+  checkout_reference: string
+  order_count: number
+  supplier_count: number
+  subtotal: number
+  total: number
+  orders: MarketplaceOrder[]
+}
+
+export interface ResourceCollection<T> {
+  data: T[]
+  links?: {
+    first?: string | null
+    last?: string | null
+    prev?: string | null
+    next?: string | null
+  }
+  meta?: {
+    current_page: number
+    last_page: number
+    per_page: number
+    total: number
+  }
+}
+
+export interface MarketplaceProductFilters {
+  search?: string
+  category?: string
+  category_id?: number
+  store_id?: number
+  supplier_id?: number
+  featured?: boolean
+  page?: number
+  per_page?: number
+}
+
+export interface CreateMarketplaceOrderPayload {
+  items: Array<{ product_id: number; quantity: number }>
+  delivery_type: DeliveryType
+  fulfillment_method: FulfillmentMethod
+  scheduled_at?: string
+  address: string
+  lat: number
+  lng: number
+  notes?: string
+  payment_method?: CustomerPaymentMethod
+}
+
 export interface AppNotificationData {
   type: string
   title?: string
@@ -334,10 +519,14 @@ export interface RegisterPayload {
   password: string
   password_confirmation: string
   phone: string
-  role: 'customer' | 'driver'
+  role: 'customer' | 'driver' | 'supplier'
   default_location_name?: string
   vehicle_plate?: string
   vehicle_capacity_liters?: number
+  business_name?: string
+  business_description?: string
+  business_address?: string
+  store_name?: string
 }
 
 export interface LoginPayload {
@@ -427,6 +616,9 @@ export interface AdminStats {
   total_customers: number
   total_drivers: number
   pending_drivers: number
+  total_suppliers?: number
+  total_stores?: number
+  total_products?: number
 }
 
 export interface MessageResponse {

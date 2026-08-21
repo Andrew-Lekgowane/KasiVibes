@@ -38,6 +38,7 @@ export function isAuthenticated(): boolean {
 
 const ROLE_ROUTES: Record<UserRole, string> = {
   admin:    '/admin/dashboard',
+  supplier: '/supplier/dashboard',
   driver:   '/driver/dashboard',
   customer: '/customer/dashboard',
 }
@@ -50,6 +51,7 @@ const ADMIN_PERMISSION_ROUTES: Array<{ permission: string; href: string }> = [
   { permission: ADMIN_PERMISSIONS.VIEW_FEES, href: '/admin/fees' },
   { permission: ADMIN_PERMISSIONS.MANAGE_PAYMENTS, href: '/admin/payments' },
   { permission: ADMIN_PERMISSIONS.MANAGE_SETTINGS, href: '/admin/pricing' },
+  { permission: ADMIN_PERMISSIONS.MANAGE_MARKETPLACE, href: '/admin/marketplace' },
   { permission: ADMIN_PERMISSIONS.MANAGE_FEEDBACK, href: '/admin/feedback' },
   { permission: ADMIN_PERMISSIONS.MANAGE_SUPPORT, href: '/admin/support' },
   { permission: ADMIN_PERMISSIONS.MANAGE_ADMINS, href: '/admin/access' },

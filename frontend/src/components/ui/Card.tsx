@@ -12,7 +12,7 @@ export function Card({ children, className = '', padding = true }: CardProps): R
   return (
     <div
       className={[
-        'bg-white rounded-lg border border-water-100/80 shadow-card transition-shadow',
+        'rounded-lg border border-white/70 bg-white/75 shadow-card backdrop-blur-xl transition-shadow',
         padding ? 'p-4 sm:p-5' : '',
         className,
       ].join(' ')}

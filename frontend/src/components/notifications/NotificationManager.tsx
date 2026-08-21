@@ -1,18 +1,18 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/context/AuthContext'
 import { notificationApi } from '@/lib/api'
 import { currentNotificationPermission, ensurePushSubscription } from '@/lib/pushNotifications'
 import type { AppNotificationData, User } from '@/lib/types'
 
-const MESSAGE_TYPE = 'WATERDROPS_PUSH_NOTIFICATION'
-const DIAGNOSTIC_MESSAGE_TYPE = 'WATERDROPS_PUSH_DIAGNOSTIC'
-const LOG_PREFIX = '[WaterDrops Notifications]'
+const MESSAGE_TYPE = 'KASIVIBES_PUSH_NOTIFICATION'
+const DIAGNOSTIC_MESSAGE_TYPE = 'KASIVIBES_PUSH_DIAGNOSTIC'
+const LOG_PREFIX = '[KasiVibes Notifications]'
 const FOREGROUND_POLL_INTERVAL_MS = 15000
-type WaterDropsNotificationOptions = NotificationOptions & {
+type KasiVibesNotificationOptions = NotificationOptions & {
   renotify?: boolean
   timestamp?: number
   vibrate?: number[]
@@ -96,7 +96,7 @@ async function showNativeForegroundNotification(payload: AppNotificationData, so
   try {
     const registration = await navigator.serviceWorker.ready
     const url = stringValue(payload.url, '/')
-    const options: WaterDropsNotificationOptions = {
+    const options: KasiVibesNotificationOptions = {
       body: stringValue(payload.body, 'You have a new notification.'),
       icon: stringValue(payload.icon, '/icon.svg'),
       badge: stringValue(payload.badge, '/icon.svg'),
@@ -110,7 +110,7 @@ async function showNativeForegroundNotification(payload: AppNotificationData, so
       },
     }
 
-    await registration.showNotification(stringValue(payload.title, 'WaterDrops'), options)
+    await registration.showNotification(stringValue(payload.title, 'KasiVibes'), options)
     logStage('foreground.native_notification.shown', {
       source,
       url,
@@ -118,19 +118,24 @@ async function showNativeForegroundNotification(payload: AppNotificationData, so
       vibrate: options.vibrate,
     })
   } catch (error) {
-    console.error('Failed to show WaterDrops foreground browser notification.', error)
+    console.error('Failed to show KasiVibes foreground browser notification.', error)
   }
 }
 
 export function NotificationManager(): null {
   const { user } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
   const setupKeyRef = useRef<string | null>(null)
   const promptToastIdRef = useRef<string | null>(null)
   const seenDatabaseNotificationIdsRef = useRef<Set<string>>(new Set())
   const shownNotificationKeysRef = useRef<Set<string>>(new Set())
   const pollInitializedRef = useRef(false)
-  const eligible = canUsePushNotifications(user)
+  const onAuthPage = pathname === '/login'
+    || pathname === '/register'
+    || pathname === '/forgot-password'
+    || pathname === '/reset-password'
+  const eligible = !onAuthPage && canUsePushNotifications(user)
 
   const setupKey = useMemo(() => {
     if (!user || !eligible) return null
@@ -162,7 +167,7 @@ export function NotificationManager(): null {
           ].join(' ')}
         >
           <span className="block text-sm font-bold text-navy-950">
-            {payload.title ?? 'WaterDrops'}
+            {payload.title ?? 'KasiVibes'}
           </span>
           <span className="mt-1 block text-sm text-gray-600">
             {payload.body ?? 'You have a new notification.'}
@@ -187,15 +192,19 @@ export function NotificationManager(): null {
       try {
         result = await ensurePushSubscription({ requestPermission })
       } catch (error) {
-        console.error('Failed to register WaterDrops push notifications.', error)
-        toast.error('Notifications could not be enabled right now.')
+        console.error('Failed to register KasiVibes push notifications.', error)
+        if (requestPermission) {
+          toast.error('Notifications could not be enabled right now.')
+        }
         return
       }
 
       logStage('manager.setup.completed', result)
 
       if (result.status === 'subscribed') {
-        toast.success('Browser notifications are enabled.')
+        if (requestPermission) {
+          toast.success('Browser notifications are enabled.')
+        }
         return
       }
 
@@ -204,7 +213,7 @@ export function NotificationManager(): null {
 
         promptToastIdRef.current = toast.custom((toastInstance) => (
           <div className="w-full max-w-sm rounded-lg border border-water-100 bg-white p-4 shadow-water">
-            <p className="text-sm font-bold text-navy-950">Enable WaterDrops notifications</p>
+            <p className="text-sm font-bold text-navy-950">Enable KasiVibes notifications</p>
             <p className="mt-1 text-sm text-gray-600">
               Get notified when customers place new orders.
             </p>
@@ -237,16 +246,20 @@ export function NotificationManager(): null {
       }
 
       if (result.status === 'not_configured') {
-        toast.error('Notifications are not configured on the backend.')
+        if (requestPermission) {
+          toast.error('Notifications are not configured on the backend.')
+        }
         return
       }
 
       if (result.status === 'denied') {
-        toast.error('Browser notification permission is blocked for this site.')
+        if (requestPermission) {
+          toast.error('Browser notification permission is blocked for this site.')
+        }
         return
       }
 
-      if (result.status === 'failed') {
+      if (result.status === 'failed' && requestPermission) {
         toast.error(result.detail ?? 'Notifications could not be enabled right now.')
       }
     },
@@ -263,6 +276,10 @@ export function NotificationManager(): null {
     })
 
     if (!setupKey) {
+      if (promptToastIdRef.current) {
+        toast.dismiss(promptToastIdRef.current)
+        promptToastIdRef.current = null
+      }
       setupKeyRef.current = null
       seenDatabaseNotificationIdsRef.current.clear()
       shownNotificationKeysRef.current.clear()
@@ -275,7 +292,7 @@ export function NotificationManager(): null {
     setupKeyRef.current = setupKey
 
     void enableNotifications(false).catch((error) => {
-      console.error('Failed to register WaterDrops push notifications.', error)
+      console.error('Failed to register KasiVibes push notifications.', error)
     })
   }, [eligible, enableNotifications, setupKey, user])
 
@@ -325,7 +342,7 @@ export function NotificationManager(): null {
           newCount: newNotifications.length,
         })
       } catch (error) {
-        console.error('Failed to poll WaterDrops notifications.', error)
+        console.error('Failed to poll KasiVibes notifications.', error)
       } finally {
         if (!cancelled) {
           pollTimeout = window.setTimeout(pollDatabaseNotifications, FOREGROUND_POLL_INTERVAL_MS)

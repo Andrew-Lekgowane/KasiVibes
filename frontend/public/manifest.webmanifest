@@ -1,12 +1,12 @@
 {
-  "name": "WaterDrops",
-  "short_name": "WaterDrops",
-  "description": "Order, deliver, and track fresh water locally.",
+  "name": "KasiVibes",
+  "short_name": "KasiVibes",
+  "description": "Order local essentials and track community deliveries.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F0F9FF",
-  "theme_color": "#0A69F2",
+  "background_color": "#ECFDF5",
+  "theme_color": "#0F766E",
   "icons": [
     {
       "src": "/icon.svg",

@@ -14,6 +14,8 @@ export const ADMIN_PERMISSIONS = {
   MANAGE_SETTINGS: 'manage settings',
   MANAGE_FEEDBACK: 'manage feedback',
   MANAGE_SUPPORT: 'manage support',
+  MANAGE_MARKETPLACE: 'manage marketplace',
+  MODERATE_REVIEWS: 'moderate marketplace reviews',
   MANAGE_PURIFIED_WATER_PRODUCTS: 'manage purified water products',
 } as const
 

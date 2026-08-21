@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,8 +10,8 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             if (Schema::hasColumn('orders', 'lat') && Schema::hasColumn('orders', 'lng')) {
-                DB::statement('ALTER TABLE `orders` MODIFY `lat` DECIMAL(10,7) NULL');
-                DB::statement('ALTER TABLE `orders` MODIFY `lng` DECIMAL(10,7) NULL');
+                $table->decimal('lat', 10, 7)->nullable()->change();
+                $table->decimal('lng', 10, 7)->nullable()->change();
             }
         });
 
@@ -33,8 +32,8 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             if (Schema::hasColumn('orders', 'lat') && Schema::hasColumn('orders', 'lng')) {
-                DB::statement('ALTER TABLE `orders` MODIFY `lat` DECIMAL(10,7) NOT NULL');
-                DB::statement('ALTER TABLE `orders` MODIFY `lng` DECIMAL(10,7) NOT NULL');
+                $table->decimal('lat', 10, 7)->nullable(false)->change();
+                $table->decimal('lng', 10, 7)->nullable(false)->change();
             }
         });
 

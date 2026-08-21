@@ -2,14 +2,19 @@
 
 namespace App\Services;
 
+use App\Enums\FulfillmentMethod;
+use App\Models\DriverPayment;
 use App\Models\DriverProfile;
 use App\Models\Order;
-use App\Models\DriverPayment;
 use App\Models\PlatformSetting;
 use App\Models\PriceListCategory;
+use App\Models\Product;
+use App\Models\Store;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -21,6 +26,7 @@ class AdminService
         private readonly OrderService $orderService,
         private readonly DriverPolicyService $driverPolicy,
         private readonly DriverTrackingService $tracking,
+        private readonly MarketplaceInventoryService $marketplaceInventory,
     ) {}
 
     /**
@@ -39,39 +45,46 @@ class AdminService
     public function getStats(): array
     {
         return [
-            'total_orders'     => Order::count(),
-            'pending_orders'   => Order::where('status', Order::STATUS_PENDING)->count(),
-            'active_orders'    => Order::whereIn('status', [
+            'total_orders' => Order::count(),
+            'pending_orders' => Order::where('status', Order::STATUS_PENDING)->count(),
+            'active_orders' => Order::whereIn('status', [
                 Order::STATUS_ACCEPTED,
+                Order::STATUS_PREPARING,
+                Order::STATUS_READY,
                 Order::STATUS_IN_PROGRESS,
             ])->count(),
-            'delivered_orders'  => Order::where('status', Order::STATUS_DELIVERED)->count(),
-            'cancelled_orders'  => Order::where('status', Order::STATUS_CANCELLED)->count(),
-            'total_customers'   => User::where('role', User::ROLE_CUSTOMER)->count(),
-            'total_drivers'     => User::where('role', User::ROLE_DRIVER)->count(),
-            'pending_drivers'   => User::where('role', User::ROLE_DRIVER)
-                ->whereHas('driverProfile', fn($q) => $q->where('is_approved', false))
+            'delivered_orders' => Order::where('status', Order::STATUS_DELIVERED)->count(),
+            'cancelled_orders' => Order::where('status', Order::STATUS_CANCELLED)->count(),
+            'total_customers' => User::where('role', User::ROLE_CUSTOMER)->count(),
+            'total_drivers' => User::where('role', User::ROLE_DRIVER)->count(),
+            'pending_drivers' => User::where('role', User::ROLE_DRIVER)
+                ->whereHas('driverProfile', fn ($q) => $q->where('is_approved', false))
                 ->count(),
+            'total_suppliers' => Supplier::count(),
+            'active_suppliers' => Supplier::active()->count(),
+            'total_stores' => Store::count(),
+            'total_products' => Product::count(),
+            'active_products' => Product::active()->count(),
         ];
     }
 
     /**
      * Paginated, filterable list of users.
      *
-     * @param  array{ role?: string, search?: string, page?: int } $filters
+     * @param  array{ role?: string, search?: string, page?: int }  $filters
      */
     public function listUsers(array $filters = []): LengthAwarePaginator
     {
-        $role   = $filters['role']   ?? '';
+        $role = $filters['role'] ?? '';
         $search = $filters['search'] ?? '';
-        $page   = (int) ($filters['page']   ?? 1);
+        $page = (int) ($filters['page'] ?? 1);
 
         return User::with(['driverProfile', 'roles'])
-            ->when($role,   fn($q) => $q->where('role', $role))
-            ->when($search, fn($q) => $q->where(function ($q) use ($search) {
-                $q->where('name',  'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+            ->when($role, fn ($q) => $q->where('role', $role))
+            ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
 
                 if (Schema::hasColumn('users', 'customer_number')) {
                     $q->orWhere('customer_number', 'like', "%{$search}%");
@@ -101,7 +114,7 @@ class AdminService
      */
     public function createUser(array $data): User
     {
-        if (!in_array($data['role'], [User::ROLE_CUSTOMER, User::ROLE_DRIVER], true)) {
+        if (! in_array($data['role'], [User::ROLE_CUSTOMER, User::ROLE_DRIVER], true)) {
             throw ValidationException::withMessages([
                 'role' => ['Admins cannot create admin accounts here. Use the seeded admin account.'],
             ]);
@@ -153,7 +166,7 @@ class AdminService
     {
         return User::with('driverProfile')
             ->where('role', User::ROLE_DRIVER)
-            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', false))
+            ->whereHas('driverProfile', fn ($q) => $q->where('is_approved', false))
             ->orderBy('created_at', 'desc')
             ->paginate(6, ['*'], 'page', $page);
     }
@@ -161,20 +174,20 @@ class AdminService
     /**
      * Paginated, filterable list of orders.
      *
-     * @param  array{ status?: string, search?: string, page?: int } $filters
+     * @param  array{ status?: string, search?: string, page?: int }  $filters
      */
     public function listOrders(array $filters = []): LengthAwarePaginator
     {
         $status = $filters['status'] ?? '';
         $search = $filters['search'] ?? '';
-        $page   = (int) ($filters['page']   ?? 1);
+        $page = (int) ($filters['page'] ?? 1);
 
-        return Order::with(['customer', 'driver'])
-            ->when($status, fn($q) => $q->where('status', $status))
-            ->when($search, fn($q) => $q->where(function ($q) use ($search) {
+        return Order::with(['customer', 'driver', 'supplier', 'store', 'orderItems.product'])
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
                 $q->where('id', 'like', "%{$search}%")
-                  ->orWhere('address', 'like', "%{$search}%")
-                  ->orWhereHas('customer', fn($q2) => $q2->where('name', 'like', "%{$search}%"));
+                    ->orWhere('address', 'like', "%{$search}%")
+                    ->orWhereHas('customer', fn ($q2) => $q2->where('name', 'like', "%{$search}%"));
             }))
             ->orderBy('created_at', 'desc')
             ->paginate(6, ['*'], 'page', $page);
@@ -208,9 +221,24 @@ class AdminService
      */
     public function overrideOrderStatus(User $admin, Order $order, string $status, ?string $note = null): Order
     {
-        $order->update(['status' => $status]);
+        $order = DB::transaction(function () use ($admin, $order, $status, $note): Order {
+            $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-        $this->orderService->logStatus($order, $status, $admin->id, $note ?? 'Admin override');
+            if ($lockedOrder->store_id !== null && $lockedOrder->status === Order::STATUS_CANCELLED && $status !== Order::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'status' => ['A cancelled marketplace order cannot be reopened because its stock has been returned.'],
+                ]);
+            }
+
+            if ($status === Order::STATUS_CANCELLED && $lockedOrder->status !== Order::STATUS_CANCELLED) {
+                $this->marketplaceInventory->restoreForCancellation($lockedOrder);
+            }
+
+            $lockedOrder->update(['status' => $status]);
+            $this->orderService->logStatus($lockedOrder, $status, $admin->id, $note ?? 'Admin override');
+
+            return $lockedOrder;
+        });
 
         if (in_array($status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED, Order::STATUS_PENDING], true)) {
             $this->tracking->stopTrackingOrder($order);
@@ -225,9 +253,9 @@ class AdminService
     public function showUser(User $user): User
     {
         if ($user->isCustomer()) {
-            $user->load(['ordersAsCustomer' => fn($q) => $q->with('driver')->orderBy('created_at', 'desc')->limit(50)]);
+            $user->load(['ordersAsCustomer' => fn ($q) => $q->with('driver')->orderBy('created_at', 'desc')->limit(50)]);
         } elseif ($user->isDriver()) {
-            $user->load(['driverProfile', 'ordersAsDriver' => fn($q) => $q->with('customer')->orderBy('created_at', 'desc')->limit(50)]);
+            $user->load(['driverProfile', 'ordersAsDriver' => fn ($q) => $q->with('customer')->orderBy('created_at', 'desc')->limit(50)]);
         }
 
         return $user;
@@ -236,7 +264,7 @@ class AdminService
     /**
      * Update a user's editable fields.
      *
-     * @param  array{ name?: string, phone?: string } $data
+     * @param  array{ name?: string, phone?: string }  $data
      */
     public function updateUser(User $user, array $data): User
     {
@@ -253,9 +281,9 @@ class AdminService
         }
 
         $user->update(array_filter([
-            'name'  => $data['name']  ?? null,
+            'name' => $data['name'] ?? null,
             'phone' => $data['phone'] ?? null,
-        ], fn($v) => $v !== null));
+        ], fn ($v) => $v !== null));
 
         return $user->fresh('driverProfile');
     }
@@ -285,15 +313,32 @@ class AdminService
         if ($user->isDriver()) {
             // Unassign from active orders
             Order::where('driver_id', $user->id)
-                ->whereIn('status', [Order::STATUS_ACCEPTED, Order::STATUS_IN_PROGRESS])
-                ->update(['driver_id' => null, 'status' => Order::STATUS_PENDING]);
+                ->whereIn('status', [Order::STATUS_ACCEPTED, Order::STATUS_READY])
+                ->get()
+                ->each(function (Order $order): void {
+                    $order->update([
+                        'driver_id' => null,
+                        'status' => $order->store_id !== null ? Order::STATUS_READY : Order::STATUS_PENDING,
+                    ]);
+                });
         }
 
         if ($user->isCustomer()) {
-            // Cancel pending orders
+            // Return reserved marketplace inventory before removing the customer.
             Order::where('customer_id', $user->id)
-                ->where('status', Order::STATUS_PENDING)
-                ->update(['status' => Order::STATUS_CANCELLED]);
+                ->whereIn('status', [
+                    Order::STATUS_PENDING,
+                    Order::STATUS_ACCEPTED,
+                    Order::STATUS_PREPARING,
+                    Order::STATUS_READY,
+                ])
+                ->get()
+                ->each(function (Order $order): void {
+                    DB::transaction(function () use ($order): void {
+                        $this->marketplaceInventory->restoreForCancellation($order);
+                        $order->update(['status' => Order::STATUS_CANCELLED]);
+                    });
+                });
         }
 
         $user->tokens()->delete();
@@ -305,7 +350,10 @@ class AdminService
      */
     public function showOrder(Order $order): Order
     {
-        return $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+        return $order->load([
+            'customer', 'driver.driverProfile', 'supplier', 'store',
+            'orderItems.product.images', 'statusLogs.changedBy',
+        ]);
     }
 
     /**
@@ -317,12 +365,20 @@ class AdminService
     {
         $this->assertIsDriver($driver);
 
-        if (!$driver->driverProfile?->is_approved) {
+        if (! $driver->driverProfile?->is_approved) {
             throw ValidationException::withMessages(['driver' => ['This driver has not been approved yet.']]);
         }
 
         if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED])) {
             throw ValidationException::withMessages(['order' => ['Cannot assign a driver to a completed or cancelled order.']]);
+        }
+
+        $isMarketplaceDriverOrder = $order->store_id !== null
+            && $order->fulfillment_method === FulfillmentMethod::RequestDriver->value;
+        if ($isMarketplaceDriverOrder && $order->status !== Order::STATUS_READY) {
+            throw ValidationException::withMessages([
+                'order' => ['This marketplace order must be marked ready by the supplier before assigning a driver.'],
+            ]);
         }
 
         // Progressive payment-policy gate — admins cannot bypass a blocked
@@ -334,12 +390,12 @@ class AdminService
         // Calculate the admin commission for this order using the price that
         // was snapshotted when the customer placed it. Only set it if not
         // already locked in — reassignment won't silently bump the fee.
-        $price      = $order->price !== null ? (float) $order->price : 0.0;
+        $price = $order->price !== null ? (float) $order->price : 0.0;
         $commission = PlatformSetting::commissionFor($price);
 
         $updates = [
             'driver_id' => $driver->id,
-            'status'    => Order::STATUS_ACCEPTED,
+            'status' => $isMarketplaceDriverOrder ? Order::STATUS_READY : Order::STATUS_ACCEPTED,
         ];
         if ($order->platform_fee === null) {
             $updates['platform_fee'] = $commission;
@@ -347,7 +403,7 @@ class AdminService
 
         $order->update($updates);
 
-        $this->orderService->logStatus($order, Order::STATUS_ACCEPTED, $driver->id, 'Assigned by admin');
+        $this->orderService->logStatus($order, $updates['status'], $driver->id, 'Assigned by admin');
         $this->tracking->stopTrackingOrder($order);
 
         return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
@@ -356,11 +412,11 @@ class AdminService
     /**
      * List all approved drivers (for assignment dropdowns).
      */
-    public function listApprovedDrivers(): \Illuminate\Database\Eloquent\Collection
+    public function listApprovedDrivers(): Collection
     {
         return User::with('driverProfile')
             ->where('role', User::ROLE_DRIVER)
-            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', true))
+            ->whereHas('driverProfile', fn ($q) => $q->where('is_approved', true))
             ->orderBy('name')
             ->get();
     }
@@ -377,7 +433,8 @@ class AdminService
     /**
      * Update the global delivery price list. Keys must be positive litre quantities.
      *
-     * @param  array<int|string, float|int|string> $prices
+     * @param  array<int|string, float|int|string>  $prices
+     *
      * @throws ValidationException
      */
     public function updateDeliveryPrices(array $prices): array
@@ -389,13 +446,13 @@ class AdminService
         }
 
         foreach ($prices as $k => $v) {
-            if (!is_numeric($k) || (int) $k <= 0) {
+            if (! is_numeric($k) || (int) $k <= 0) {
                 throw ValidationException::withMessages([
                     'delivery_prices' => ['Each litre tier must be a positive number.'],
                 ]);
             }
 
-            if (!is_numeric($v) || (float) $v < 0) {
+            if (! is_numeric($v) || (float) $v < 0) {
                 throw ValidationException::withMessages([
                     'delivery_prices' => ["Price for {$k} litres must be a non-negative number."],
                 ]);
@@ -405,16 +462,17 @@ class AdminService
         PlatformSetting::setDeliveryPrices($prices);
 
         return [
-            'message'         => 'Global delivery prices updated.',
+            'message' => 'Global delivery prices updated.',
             'delivery_prices' => PlatformSetting::getDeliveryPrices(),
-            'volume_tiers'    => PlatformSetting::getVolumeTiers(),
+            'volume_tiers' => PlatformSetting::getVolumeTiers(),
         ];
     }
 
     /**
      * Replace the grouped customer-facing price list catalogue.
      *
-     * @param array<int, array{id?: int|string|null, name?: string|null, prices?: array<int, array{quantity?: string|null, price?: float|int|string|null}>}> $categories
+     * @param  array<int, array{id?: int|string|null, name?: string|null, prices?: array<int, array{quantity?: string|null, price?: float|int|string|null}>}>  $categories
+     *
      * @throws ValidationException
      */
     public function updatePriceListCategories(array $categories): array
@@ -445,7 +503,7 @@ class AdminService
             $seenNames[$nameKey] = true;
 
             $prices = $category['prices'] ?? [];
-            if (!is_array($prices) || $prices === []) {
+            if (! is_array($prices) || $prices === []) {
                 throw ValidationException::withMessages([
                     "price_list_categories.{$categoryIndex}.prices" => ["Add at least one price under {$name}."],
                 ]);
@@ -469,7 +527,7 @@ class AdminService
                 }
                 $seenQuantities[$quantityKey] = true;
 
-                if (!array_key_exists('price', $row) || !is_numeric($row['price']) || (float) $row['price'] < 0) {
+                if (! array_key_exists('price', $row) || ! is_numeric($row['price']) || (float) $row['price'] < 0) {
                     throw ValidationException::withMessages([
                         "price_list_categories.{$categoryIndex}.prices.{$priceIndex}.price" => ["Enter a valid non-negative price for {$quantity}."],
                     ]);
@@ -539,15 +597,16 @@ class AdminService
             ]);
         }
         PlatformSetting::setCommissionPercent($percent);
+
         return [
             'commission_percent' => $percent,
-            'message'            => 'Admin commission percent updated.',
+            'message' => 'Admin commission percent updated.',
         ];
     }
 
     public function updatePayfastAvailability(bool $enabled, ?string $message = null): array
     {
-        if (!Schema::hasColumns('platform_settings', ['payfast_enabled', 'payfast_disabled_message'])) {
+        if (! Schema::hasColumns('platform_settings', ['payfast_enabled', 'payfast_disabled_message'])) {
             throw ValidationException::withMessages([
                 'payfast' => ['PayFast settings are not installed yet. Please run the latest database migrations, then try again.'],
             ]);
@@ -564,7 +623,7 @@ class AdminService
 
     public function updateCustomerPayfastAvailability(bool $enabled, ?string $message = null): array
     {
-        if (!Schema::hasColumns('platform_settings', ['customer_payfast_enabled', 'customer_payfast_disabled_message'])) {
+        if (! Schema::hasColumns('platform_settings', ['customer_payfast_enabled', 'customer_payfast_disabled_message'])) {
             throw ValidationException::withMessages([
                 'customer_payfast' => ['Customer payment settings are not installed yet. Please run the latest database migrations, then try again.'],
             ]);
@@ -598,7 +657,7 @@ class AdminService
     {
         $drivers = User::with('driverProfile')
             ->where('role', User::ROLE_DRIVER)
-            ->whereHas('driverProfile', fn($q) => $q->where('is_approved', true))
+            ->whereHas('driverProfile', fn ($q) => $q->where('is_approved', true))
             ->orderBy('name')
             ->get();
 
@@ -607,11 +666,11 @@ class AdminService
                 ->where('status', Order::STATUS_DELIVERED)
                 ->get(['id', 'platform_fee', 'price']);
 
-            $deliveries   = $deliveredOrders->count();
+            $deliveries = $deliveredOrders->count();
             $totalFeeOwed = (float) $deliveredOrders->sum(
                 fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
             );
-            $totalGross   = (float) $deliveredOrders->sum(
+            $totalGross = (float) $deliveredOrders->sum(
                 fn ($o) => $o->price !== null ? (float) $o->price : 0.0
             );
             $totalPaid = (float) DriverPayment::where('driver_id', $driver->id)
@@ -628,30 +687,30 @@ class AdminService
             $threshold = $this->driverPolicy->getMinimumPaymentThreshold($driver);
 
             return [
-                'driver_id'            => $driver->id,
-                'name'                 => $driver->name,
-                'email'                => $driver->email,
-                'phone'                => $driver->phone,
-                'vehicle_plate'        => $driver->driverProfile?->vehicle_plate,
-                'total_deliveries'     => $deliveries,
-                'total_gross'          => $totalGross,
-                'total_fee_owed'       => $totalFeeOwed,
-                'total_fee_paid'       => $totalPaid,
-                'total_fee_pending'    => $totalPending,
-                'total_fee_outstanding'=> $outstanding,
-                'payment_threshold'    => $threshold,
-                'threshold_percent'    => $threshold > 0 ? min(100, round(($outstanding / $threshold) * 100)) : 0,
-                'is_payment_blocked'   => $outstanding >= $threshold,
+                'driver_id' => $driver->id,
+                'name' => $driver->name,
+                'email' => $driver->email,
+                'phone' => $driver->phone,
+                'vehicle_plate' => $driver->driverProfile?->vehicle_plate,
+                'total_deliveries' => $deliveries,
+                'total_gross' => $totalGross,
+                'total_fee_owed' => $totalFeeOwed,
+                'total_fee_paid' => $totalPaid,
+                'total_fee_pending' => $totalPending,
+                'total_fee_outstanding' => $outstanding,
+                'payment_threshold' => $threshold,
+                'threshold_percent' => $threshold > 0 ? min(100, round(($outstanding / $threshold) * 100)) : 0,
+                'is_payment_blocked' => $outstanding >= $threshold,
             ];
         })->sortByDesc('total_fee_outstanding')->values();
 
         return [
-            'drivers'                   => $rows,
-            'commission_percent'        => PlatformSetting::getCommissionPercent(),
-            'total_owed'                => $rows->sum('total_fee_owed'),
-            'total_paid'                => $rows->sum('total_fee_paid'),
-            'total_pending'             => $rows->sum('total_fee_pending'),
-            'total_outstanding'         => $rows->sum('total_fee_outstanding'),
+            'drivers' => $rows,
+            'commission_percent' => PlatformSetting::getCommissionPercent(),
+            'total_owed' => $rows->sum('total_fee_owed'),
+            'total_paid' => $rows->sum('total_fee_paid'),
+            'total_pending' => $rows->sum('total_fee_pending'),
+            'total_outstanding' => $rows->sum('total_fee_outstanding'),
         ];
     }
 
@@ -660,7 +719,7 @@ class AdminService
      */
     private function assertIsDriver(User $user): void
     {
-        if (!$user->isDriver()) {
+        if (! $user->isDriver()) {
             throw ValidationException::withMessages([
                 'user' => ['The specified user is not a driver.'],
             ]);
@@ -690,7 +749,7 @@ class AdminService
 
     private function ensureCustomerNumber(User $user): void
     {
-        if (!$user->isCustomer() || !Schema::hasColumn('users', 'customer_number') || $user->customer_number) {
+        if (! $user->isCustomer() || ! Schema::hasColumn('users', 'customer_number') || $user->customer_number) {
             return;
         }
 

@@ -34,6 +34,8 @@ const STATUS_OPTIONS: SelectOption[] = [
   { value: '',            label: 'All Statuses' },
   { value: 'pending',     label: 'Pending'       },
   { value: 'accepted',    label: 'Accepted'      },
+  { value: 'preparing',   label: 'Preparing'     },
+  { value: 'ready',       label: 'Ready'         },
   { value: 'in_progress', label: 'In Progress'   },
   { value: 'delivered',   label: 'Delivered'     },
   { value: 'cancelled',   label: 'Cancelled'     },

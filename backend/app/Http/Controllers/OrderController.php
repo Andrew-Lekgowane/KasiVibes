@@ -91,17 +91,17 @@ class OrderController extends Controller
             return response()->json(['message' => 'You do not have access to this order.'], 403);
         }
 
-        if (!Schema::hasColumns('orders', ['payment_method', 'payment_status', 'payment_reference'])) {
+        if (! Schema::hasColumns('orders', ['payment_method', 'payment_status', 'payment_reference'])) {
             return response()->json([
                 'message' => 'Order online payments are not installed yet. Please run the latest database migrations, then try again.',
             ], 422);
         }
 
-        if (!PlatformSetting::isCustomerPayfastEnabled()) {
+        if (! PlatformSetting::isCustomerPayfastEnabled()) {
             return response()->json(['message' => PlatformSetting::getCustomerPayfastDisabledMessage()], 423);
         }
 
-        if (!$this->payfastIsConfigured()) {
+        if (! $this->payfastIsConfigured()) {
             return response()->json([
                 'message' => 'Online payments are not fully configured yet. Please choose pay on delivery.',
             ], 503);
@@ -126,16 +126,16 @@ class OrderController extends Controller
         $fields = [
             'merchant_id' => (string) config('payfast.merchant_id'),
             'merchant_key' => (string) config('payfast.merchant_key'),
-            'return_url' => $frontendUrl . '/customer/orders/' . $order->id . '?payment=return',
-            'cancel_url' => $frontendUrl . '/customer/orders/' . $order->id . '?payment=cancel',
-            'notify_url' => $backendUrl . '/api/orders/payfast/notify',
+            'return_url' => $frontendUrl.'/customer/orders/'.$order->id.'?payment=return',
+            'cancel_url' => $frontendUrl.'/customer/orders/'.$order->id.'?payment=cancel',
+            'notify_url' => $backendUrl.'/api/orders/payfast/notify',
             'name_first' => $this->splitFirstName($user->name),
             'name_last' => $this->splitLastName($user->name),
             'email_address' => $user->email,
             'm_payment_id' => $reference,
             'amount' => $amount,
-            'item_name' => 'WaterDrops order #' . $order->id,
-            'item_description' => 'Water delivery order payment.',
+            'item_name' => 'KasiVibes order #'.$order->id,
+            'item_description' => 'Local marketplace delivery order payment.',
             'custom_int1' => (string) $order->id,
         ];
         $fields['signature'] = $this->generatePayfastSignature($fields);
@@ -156,17 +156,20 @@ class OrderController extends Controller
 
         if ($reference === '' || $signature === '') {
             Log::warning('Customer PayFast ITN missing reference or signature.', ['payload' => $payload]);
+
             return response()->json(['message' => 'Invalid notification.'], 400);
         }
 
-        if (!$this->payfastSignatureMatches($payload, $signature)) {
+        if (! $this->payfastSignatureMatches($payload, $signature)) {
             Log::warning('Customer PayFast ITN signature mismatch.', ['reference' => $reference]);
+
             return response()->json(['message' => 'Invalid signature.'], 400);
         }
 
         $order = Order::where('payment_reference', $reference)->first();
-        if (!$order) {
+        if (! $order) {
             Log::warning('Customer PayFast ITN order not found.', ['reference' => $reference]);
+
             return response()->json(['message' => 'Order not found.'], 404);
         }
 
@@ -177,6 +180,7 @@ class OrderController extends Controller
                 'expected' => $order->price,
                 'received' => $gross,
             ]);
+
             return response()->json(['message' => 'Amount mismatch.'], 400);
         }
 
@@ -208,7 +212,7 @@ class OrderController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function generatePayfastSignature(array $data): string
     {
@@ -218,19 +222,19 @@ class OrderController extends Controller
             if ($value === null || $value === '') {
                 continue;
             }
-            $pairs[] = $key . '=' . urlencode(trim((string) $value));
+            $pairs[] = $key.'='.urlencode(trim((string) $value));
         }
 
         $passphrase = trim((string) config('payfast.passphrase'));
         if ($passphrase !== '') {
-            $pairs[] = 'passphrase=' . urlencode($passphrase);
+            $pairs[] = 'passphrase='.urlencode($passphrase);
         }
 
         return md5(implode('&', $pairs));
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * @param  array<string, mixed>  $payload
      */
     private function payfastSignatureMatches(array $payload, string $providedSignature): bool
     {
@@ -240,7 +244,7 @@ class OrderController extends Controller
     private function newOrderPaymentReference(Order $order): string
     {
         do {
-            $reference = 'WDO-' . $order->id . '-' . Str::upper(Str::random(12));
+            $reference = 'WDO-'.$order->id.'-'.Str::upper(Str::random(12));
         } while (Order::where('payment_reference', $reference)->exists());
 
         return $reference;
@@ -249,12 +253,14 @@ class OrderController extends Controller
     private function splitFirstName(string $name): string
     {
         $parts = preg_split('/\s+/', trim($name)) ?: [];
+
         return $parts[0] ?? 'Customer';
     }
 
     private function splitLastName(string $name): string
     {
         $parts = preg_split('/\s+/', trim($name)) ?: [];
-        return count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'WaterDrops';
+
+        return count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'KasiVibes';
     }
 }

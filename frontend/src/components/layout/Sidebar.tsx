@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
@@ -28,7 +28,7 @@ const profileNavItem: NavItem = {
 const customerNav: NavItem[] = [
   {
     href: '/customer/dashboard',
-    label: 'Dashboard',
+    label: 'Marketplace',
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
@@ -41,15 +41,6 @@ const customerNav: NavItem[] = [
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-      </svg>
-    ),
-  },
-  {
-    href: '/customer/orders/new',
-    label: 'New Order',
-    icon: (
-      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
       </svg>
     ),
   },
@@ -108,6 +99,36 @@ const driverNav: NavItem[] = [
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
           d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+      </svg>
+    ),
+  },
+]
+
+const supplierNav: NavItem[] = [
+  {
+    href: '/supplier/dashboard',
+    label: 'Store overview',
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9l2-5h14l2 5M5 13v7h14v-7M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M9 20v-5h6v5" />
+      </svg>
+    ),
+  },
+  {
+    href: '/supplier/dashboard#products',
+    label: 'Products',
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V7a2 2 0 00-2-2h-3M4 13V7a2 2 0 012-2h3m0-2h6v4H9V3zm-4 10h14v8H5v-8z" />
+      </svg>
+    ),
+  },
+  {
+    href: '/supplier/dashboard#orders',
+    label: 'Store orders',
+    icon: (
+      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a3 3 0 006 0M9 12h6m-6 4h4" />
       </svg>
     ),
   },
@@ -188,24 +209,13 @@ const adminNav: NavItem[] = [
     ),
   },
   {
-    href: '/admin/purified-water-suppliers',
-    label: 'Purified Suppliers',
-    permission: ADMIN_PERMISSIONS.MANAGE_PURIFIED_WATER_PRODUCTS,
+    href: '/admin/marketplace',
+    label: 'Marketplace',
+    permission: ADMIN_PERMISSIONS.MANAGE_MARKETPLACE,
     icon: (
       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
           d="M3 7l9-4 9 4-9 4-9-4zm0 5l9 4 9-4M3 17l9 4 9-4" />
-      </svg>
-    ),
-  },
-  {
-    href: '/admin/purified-water-products',
-    label: 'Purified Products',
-    permission: ADMIN_PERMISSIONS.MANAGE_PURIFIED_WATER_PRODUCTS,
-    icon: (
-      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-          d="M10 3h4m-3 0v4.2a2 2 0 01-.44 1.25l-1.12 1.4A2 2 0 009 11.1V20a1 1 0 001 1h4a1 1 0 001-1v-8.9a2 2 0 00-.44-1.25l-1.12-1.4A2 2 0 0113 7.2V3m-4 11h6" />
       </svg>
     ),
   },
@@ -263,6 +273,7 @@ function navByRole(user: User): NavItem[] {
     ]
   }
   if (user.role === 'driver') return [...driverNav, profileNavItem]
+  if (user.role === 'supplier') return [...supplierNav, profileNavItem]
   return [...customerNav, profileNavItem]
 }
 
@@ -274,6 +285,7 @@ interface SidebarProps {
 export function Sidebar({ open, onClose }: SidebarProps) {
   const { user, logout } = useAuth()
   const pathname = usePathname()
+  const [signingOut, setSigningOut] = useState(false)
 
   // Close drawer whenever the route changes (e.g. user taps a nav link)
   useEffect(() => {
@@ -284,15 +296,23 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   const nav = navByRole(user)
 
+  const handleLogout = (): void => {
+    if (signingOut) return
+
+    setSigningOut(true)
+    onClose()
+    void logout().catch(() => setSigningOut(false))
+  }
+
   const sidebarContent = (
-    <aside className="flex flex-col w-64 h-full bg-white/95 border-r border-water-100 backdrop-blur">
+    <aside className="flex h-full w-64 flex-col border-r border-white/70 bg-white/75 shadow-card backdrop-blur-xl">
       {/* Brand */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-water-100">
+      <div className="flex items-center justify-between border-b border-white/70 px-5 py-5">
         <BrandLogo size="sm" />
         {/* Close button — mobile only */}
         <button
           onClick={onClose}
-          className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-navy-900 hover:bg-water-50"
+          className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-navy-900 hover:bg-white/80"
           aria-label="Close menu"
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -302,7 +322,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </div>
 
       {/* User info */}
-      <div className="px-5 py-4 border-b border-water-100">
+      <div className="border-b border-white/70 px-5 py-4">
         <p className="text-sm font-semibold text-navy-950 truncate">{user.name}</p>
         <p className="text-xs font-medium text-water-700 capitalize">
           {user.role === 'admin' && user.admin_type ? user.admin_type : user.role}
@@ -319,13 +339,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               href={item.href}
               onClick={onClose}
               className={[
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors',
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all duration-200',
                 active
-                  ? 'bg-water-50 text-water-700 ring-1 ring-water-100'
-                  : 'text-gray-600 hover:bg-water-50 hover:text-navy-900',
+                  ? 'bg-gradient-to-r from-primary-50 to-water-50 text-water-800 ring-1 ring-white/80 shadow-sm'
+                  : 'text-gray-600 hover:bg-white/80 hover:text-navy-900 hover:shadow-sm',
               ].join(' ')}
             >
-              <span className={active ? 'text-water-600' : 'text-gray-400'}>
+              <span className={active ? 'text-primary-600' : 'text-gray-400'}>
                 {item.icon}
               </span>
               {item.label}
@@ -335,15 +355,17 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </nav>
 
       {/* Logout */}
-      <div className="px-3 py-3 border-t border-water-100">
+      <div className="border-t border-white/70 px-3 py-3">
         <button
-          onClick={logout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"
+          type="button"
+          onClick={handleLogout}
+          disabled={signingOut}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-wait disabled:opacity-60"
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
           </svg>
-          Sign Out
+          {signingOut ? 'Signing out...' : 'Sign Out'}
         </button>
       </div>
     </aside>

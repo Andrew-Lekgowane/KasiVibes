@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { Copy } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { Badge } from '@/components/ui/Badge'
+import type { BadgeColor } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -23,8 +24,9 @@ interface ProfileForm {
   vehicle_capacity_liters: string
 }
 
-const roleBadgeColor: Record<UserRole, 'blue' | 'orange' | 'gray'> = {
+const roleBadgeColor: Record<UserRole, BadgeColor> = {
   admin: 'blue',
+  supplier: 'green',
   driver: 'orange',
   customer: 'gray',
 }

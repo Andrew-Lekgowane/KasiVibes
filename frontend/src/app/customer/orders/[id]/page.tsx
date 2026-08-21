@@ -158,7 +158,7 @@ export default function OrderDetailPage(): React.JSX.Element {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <OrderStatusBadge status={order.status} />
-            {['pending', 'accepted'].includes(order.status) && (
+            {['pending', 'accepted', 'preparing', 'ready'].includes(order.status) && !order.driver_id && (
               <Button
                 variant="danger"
                 size="sm"
@@ -352,7 +352,7 @@ export default function OrderDetailPage(): React.JSX.Element {
         <ConfirmModal
           open={deliveryConfirm}
           title="Confirm delivery?"
-          message="Confirm only after you have received the water. This records your confirmation for admin review."
+          message="Confirm only after you have received the complete order. This records your confirmation for admin review."
           confirmLabel="Yes, Confirm Delivery"
           loading={confirmingDelivery}
           onConfirm={async () => {

@@ -50,7 +50,7 @@ export function OrderTrackingView({ orderId, backHref, backLabel }: OrderTrackin
         setTracking(result)
         setError(null)
 
-        if (result.is_tracking_active) {
+        if (!['delivered', 'cancelled'].includes(result.status)) {
           timeoutId = window.setTimeout(
             loadTracking,
             Math.max(10, result.next_refresh_seconds || 15) * 1000,
@@ -103,7 +103,7 @@ export function OrderTrackingView({ orderId, backHref, backLabel }: OrderTrackin
 
   const hasDriverLocation = Boolean(tracking.driver_location)
   const trackingEnded = !tracking.is_tracking_active
-  const trackingNotStarted = tracking.status === 'accepted'
+  const trackingNotStarted = !['in_progress', 'delivered', 'cancelled'].includes(tracking.status)
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 pb-6">

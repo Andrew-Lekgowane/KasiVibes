@@ -55,6 +55,11 @@ class DriverTrackingService
             ],
         );
 
+        $driver->driverProfile?->update([
+            'current_lat' => $latitude,
+            'current_lng' => $longitude,
+        ]);
+
         $this->logStage('driver_location.updated', [
             'driver_id' => $driver->id,
             'order_id' => $order->id,

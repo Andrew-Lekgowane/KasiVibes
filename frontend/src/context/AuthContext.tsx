@@ -127,23 +127,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   )
 
   const logout = useCallback(async (): Promise<void> => {
-    try {
-      await unsubscribeCurrentPushSubscription()
-    } catch {
-      // Ignore browser push cleanup errors — logout must continue
-    }
+    const activeToken = token ?? getStoredToken()
 
-    try {
-      await authApi.logout()
-    } catch {
-      // Ignore API errors on logout — clear local state regardless
-    } finally {
-      clearAuth()
-      setToken(null)
-      setUserState(null)
-      router.push('/login')
-    }
-  }, [router])
+    // Local sign-out must never wait on the network or browser push APIs.
+    clearAuth()
+    setToken(null)
+    setUserState(null)
+    router.replace('/login')
+    router.refresh()
+
+    void Promise.allSettled([
+      unsubscribeCurrentPushSubscription(activeToken),
+      authApi.logout(activeToken),
+    ])
+  }, [router, token])
 
   const setUser = useCallback(
     (updated: User): void => {

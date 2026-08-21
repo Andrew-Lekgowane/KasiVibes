@@ -13,8 +13,8 @@ export default function CustomerOrderTrackingPage(): React.JSX.Element {
     <DashboardLayout title="Track Driver">
       <OrderTrackingView
         orderId={orderId}
-        backHref={`/customer/orders/${orderId}`}
-        backLabel="Order Details"
+        backHref="/customer/orders"
+        backLabel="All Orders"
       />
     </DashboardLayout>
   )

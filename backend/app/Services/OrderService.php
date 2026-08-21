@@ -9,12 +9,12 @@ use App\Models\PriceListCategory;
 use App\Models\PurifiedWaterProduct;
 use App\Models\PurifiedWaterSupplier;
 use App\Models\User;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class OrderService
@@ -23,6 +23,7 @@ class OrderService
         private readonly DriverPolicyService $driverPolicy,
         private readonly OrderNotificationService $orderNotifications,
         private readonly DriverTrackingService $tracking,
+        private readonly MarketplaceInventoryService $marketplaceInventory,
     ) {}
 
     /**
@@ -55,11 +56,11 @@ class OrderService
             : $this->buildCleanDrinkableWaterPayload($data);
 
         $paymentMethod = $data['payment_method'] ?? Order::PAYMENT_METHOD_DELIVERY;
-        if (!in_array($paymentMethod, [Order::PAYMENT_METHOD_DELIVERY, Order::PAYMENT_METHOD_PAYFAST], true)) {
+        if (! in_array($paymentMethod, [Order::PAYMENT_METHOD_DELIVERY, Order::PAYMENT_METHOD_PAYFAST], true)) {
             $paymentMethod = Order::PAYMENT_METHOD_DELIVERY;
         }
 
-        if ($paymentMethod === Order::PAYMENT_METHOD_PAYFAST && !PlatformSetting::isCustomerPayfastEnabled()) {
+        if ($paymentMethod === Order::PAYMENT_METHOD_PAYFAST && ! PlatformSetting::isCustomerPayfastEnabled()) {
             throw ValidationException::withMessages([
                 'payment_method' => [PlatformSetting::getCustomerPayfastDisabledMessage()],
             ]);
@@ -76,20 +77,20 @@ class OrderService
         }
 
         $order = Order::create([
-            'customer_id'     => $customer->id,
-            'water_type'      => $waterType,
-            'delivery_type'   => $data['delivery_type'],
-            'scheduled_at'    => $data['scheduled_at'] ?? null,
-            'status'          => Order::STATUS_PENDING,
-            'address'         => $data['address'] ?? null,
-            'lat'             => $data['lat'] ?? null,
-            'lng'             => $data['lng'] ?? null,
-            'notes'           => $data['notes'] ?? null,
+            'customer_id' => $customer->id,
+            'water_type' => $waterType,
+            'delivery_type' => $data['delivery_type'],
+            'scheduled_at' => $data['scheduled_at'] ?? null,
+            'status' => Order::STATUS_PENDING,
+            'address' => $data['address'] ?? null,
+            'lat' => $data['lat'] ?? null,
+            'lng' => $data['lng'] ?? null,
+            'notes' => $data['notes'] ?? null,
         ] + $orderPayload + $paymentPayload);
 
-        if (!empty($data['save_location']) && isset($data['lat'], $data['lng'])) {
+        if (! empty($data['save_location']) && isset($data['lat'], $data['lng'])) {
             $customer->update([
-                'default_latitude'  => $data['lat'],
+                'default_latitude' => $data['lat'],
                 'default_longitude' => $data['lng'],
             ]);
         }
@@ -116,7 +117,7 @@ class OrderService
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function buildCleanDrinkableWaterPayload(array $data): array
@@ -130,7 +131,7 @@ class OrderService
         foreach ($rawItems as $i => $item) {
             $priceEntry = $category->prices->firstWhere('id', (int) $item['price_id']);
 
-            if (!$priceEntry) {
+            if (! $priceEntry) {
                 throw ValidationException::withMessages([
                     "items.{$i}.price_id" => ['The selected size does not belong to the selected price list.'],
                 ]);
@@ -162,7 +163,7 @@ class OrderService
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function buildPurifiedWaterPayload(array $data): array
@@ -190,7 +191,7 @@ class OrderService
 
             $supplier = $product?->supplier;
 
-            if (!$product || !$product->is_active || !$supplier || !$supplier->is_active) {
+            if (! $product || ! $product->is_active || ! $supplier || ! $supplier->is_active) {
                 throw ValidationException::withMessages([
                     "purified_items.{$i}.purified_water_product_id" => ['The selected purified water product is no longer available.'],
                 ]);
@@ -219,7 +220,7 @@ class OrderService
                 'brand_name' => $supplierName,
                 'product_name' => $productName,
                 'water_size' => $product->water_size,
-                'quantity_label' => trim($supplierName . ' ' . $productName . ' ' . $product->water_size),
+                'quantity_label' => trim($supplierName.' '.$productName.' '.$product->water_size),
                 'quantity' => $quantity,
                 'unit_price' => $unitPrice,
                 'quantity_liters' => $lineLitres,
@@ -244,11 +245,11 @@ class OrderService
      */
     private function logNotificationStage(string $stage, array $context = []): void
     {
-        if (!config('notifications.logging.enabled')) {
+        if (! config('notifications.logging.enabled')) {
             return;
         }
 
-        Log::info('Notifications: ' . $stage, $context);
+        Log::info('Notifications: '.$stage, $context);
     }
 
     /**
@@ -293,9 +294,9 @@ class OrderService
      */
     private function getActivePurifiedWaterProducts(): array
     {
-        if (!Schema::hasTable('purified_water_products')
-            || !Schema::hasTable('purified_water_suppliers')
-            || !Schema::hasColumn('purified_water_products', 'supplier_id')) {
+        if (! Schema::hasTable('purified_water_products')
+            || ! Schema::hasTable('purified_water_suppliers')
+            || ! Schema::hasColumn('purified_water_products', 'supplier_id')) {
             return [];
         }
 
@@ -342,7 +343,7 @@ class OrderService
      */
     private function getActivePurifiedWaterSuppliers(): array
     {
-        if (!Schema::hasTable('purified_water_suppliers')) {
+        if (! Schema::hasTable('purified_water_suppliers')) {
             return [];
         }
 
@@ -390,7 +391,9 @@ class OrderService
      */
     public function getCustomerOrders(User $customer, int $page = 1): LengthAwarePaginator
     {
-        $orders = Order::with(['driver.driverProfile', 'statusLogs'])
+        $orders = Order::with([
+            'driver.driverProfile', 'supplier', 'store', 'orderItems.product.images', 'statusLogs',
+        ])
             ->where('customer_id', $customer->id)
             ->orderBy('created_at', 'desc')
             ->paginate(6, ['*'], 'page', $page);
@@ -410,11 +413,14 @@ class OrderService
             || $requestingUser->id === $order->driver_id
             || $requestingUser->isAdmin();
 
-        if (!$canView) {
+        if (! $canView) {
             throw new AuthorizationException('You do not have access to this order.');
         }
 
-        $order->load(['customer', 'driver.driverProfile', 'statusLogs.changedBy']);
+        $order->load([
+            'customer', 'driver.driverProfile', 'supplier', 'store',
+            'orderItems.product.images', 'statusLogs.changedBy',
+        ]);
 
         if ($requestingUser->isCustomer()) {
             $this->hideCompletedDriverContactForOrder($order);
@@ -429,10 +435,10 @@ class OrderService
     public function logStatus(Order $order, string $status, int $changedById, ?string $note = null): void
     {
         OrderStatusLog::create([
-            'order_id'   => $order->id,
-            'status'     => $status,
+            'order_id' => $order->id,
+            'status' => $status,
             'changed_by' => $changedById,
-            'note'       => $note,
+            'note' => $note,
         ]);
     }
 
@@ -444,8 +450,8 @@ class OrderService
      * re-assigns / auto-dispatch) should go through this method so the
      * payment-threshold check lives in exactly one place.
      *
-     * @throws ValidationException  If the order can't be assigned or the
-     *                              driver is blocked by the payment policy.
+     * @throws ValidationException If the order can't be assigned or the
+     *                             driver is blocked by the payment policy.
      */
     public function assignToDriver(Order $order, User $driver, ?string $note = null): Order
     {
@@ -459,12 +465,12 @@ class OrderService
             ]);
         }
 
-        $price      = $order->price !== null ? (float) $order->price : 0.0;
+        $price = $order->price !== null ? (float) $order->price : 0.0;
         $commission = PlatformSetting::commissionFor($price);
 
         $updates = [
             'driver_id' => $driver->id,
-            'status'    => Order::STATUS_ACCEPTED,
+            'status' => Order::STATUS_ACCEPTED,
         ];
         // Only snapshot the commission the first time so reassignments don't
         // silently rewrite the fee the driver agreed to when taking the job.
@@ -502,29 +508,37 @@ class OrderService
             throw new AuthorizationException('You do not have permission to cancel this order.');
         }
 
-        if ($order->status === Order::STATUS_IN_PROGRESS) {
-            throw ValidationException::withMessages([
-                'order' => ['This order cannot be cancelled because the driver has already started delivery.'],
-            ]);
-        }
+        $order = DB::transaction(function () use ($customer, $order, $note): Order {
+            $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
-            throw ValidationException::withMessages([
-                'order' => ['This order cannot be cancelled.'],
-            ]);
-        }
+            if ($lockedOrder->status === Order::STATUS_IN_PROGRESS || $lockedOrder->driver_id !== null) {
+                throw ValidationException::withMessages([
+                    'order' => ['This order cannot be cancelled because delivery has already started.'],
+                ]);
+            }
 
-        $order->update(['status' => Order::STATUS_CANCELLED]);
+            if (in_array($lockedOrder->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+                throw ValidationException::withMessages([
+                    'order' => ['This order cannot be cancelled.'],
+                ]);
+            }
 
-        $this->logStatus(
-            $order,
-            Order::STATUS_CANCELLED,
-            $customer->id,
-            $note ?? 'Cancelled by customer'
-        );
+            $this->marketplaceInventory->restoreForCancellation($lockedOrder);
+            $lockedOrder->update(['status' => Order::STATUS_CANCELLED]);
+
+            $this->logStatus(
+                $lockedOrder,
+                Order::STATUS_CANCELLED,
+                $customer->id,
+                $note ?? 'Cancelled by customer'
+            );
+
+            return $lockedOrder;
+        });
+
         $this->tracking->stopTrackingOrder($order);
 
-        return $order->load(['customer', 'driver', 'statusLogs.changedBy']);
+        return $order->load(['customer', 'driver', 'supplier', 'store', 'orderItems.product', 'statusLogs.changedBy']);
     }
 
     public function confirmDelivery(User $customer, Order $order): Order
@@ -533,7 +547,7 @@ class OrderService
             throw new AuthorizationException('You do not have permission to confirm this delivery.');
         }
 
-        if (!in_array($order->status, [Order::STATUS_IN_PROGRESS, Order::STATUS_DELIVERED], true)) {
+        if (! in_array($order->status, [Order::STATUS_IN_PROGRESS, Order::STATUS_DELIVERED], true)) {
             throw ValidationException::withMessages([
                 'order' => ['You can only confirm delivery after the driver has started the delivery.'],
             ]);
@@ -569,7 +583,7 @@ class OrderService
 
     private function hideCompletedDriverContactForOrder(Order $order): void
     {
-        if (!in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+        if (! in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
             return;
         }
 
@@ -577,7 +591,7 @@ class OrderService
             $order->driver->makeHidden(['phone']);
         }
 
-        if (!$order->relationLoaded('statusLogs')) {
+        if (! $order->relationLoaded('statusLogs')) {
             return;
         }
 

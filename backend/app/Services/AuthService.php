@@ -20,6 +20,8 @@ class AuthService
 {
     private const PASSWORD_RESET_EXPIRY_MINUTES = 60;
 
+    public function __construct(private readonly MarketplaceCatalogService $catalog) {}
+
     /**
      * Register a new user. Creates a driver profile when role is 'driver'.
      *
@@ -50,40 +52,58 @@ class AuthService
             $email = $this->generatedEmailForPhone($data['role'], $phone);
         }
 
-        $user = User::create([
-            'name'     => $data['name'],
-            'email'    => strtolower($email),
-            'password' => Hash::make($data['password']),
-            'phone'    => $phone,
-            'default_location_name' => $data['role'] === User::ROLE_CUSTOMER
-                ? ($data['default_location_name'] ?? null)
-                : null,
-            'role'     => $data['role'],
-        ]);
+        return DB::transaction(function () use ($data, $phone, $email): array {
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => strtolower($email),
+                'password' => Hash::make($data['password']),
+                'phone' => $phone,
+                'default_location_name' => $data['role'] === User::ROLE_CUSTOMER
+                    ? ($data['default_location_name'] ?? null)
+                    : null,
+                'role' => $data['role'],
+            ]);
 
-        $this->ensureCustomerNumber($user);
+            $this->ensureCustomerNumber($user);
 
-        if ($user->isDriver()) {
-            $driverProfile = [
-                'user_id'                 => $user->id,
-                'vehicle_plate'           => $data['vehicle_plate'],
-                'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
-                'is_approved'             => false,
-            ];
+            if ($user->isDriver()) {
+                $driverProfile = [
+                    'user_id' => $user->id,
+                    'vehicle_plate' => $data['vehicle_plate'],
+                    'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
+                    'is_approved' => false,
+                ];
 
-            if (Schema::hasColumn('driver_profiles', 'driver_number')) {
-                $driverProfile['driver_number'] = $this->driverNumberFor($user);
+                if (Schema::hasColumn('driver_profiles', 'driver_number')) {
+                    $driverProfile['driver_number'] = $this->driverNumberFor($user);
+                }
+
+                DriverProfile::create($driverProfile);
             }
 
-            DriverProfile::create($driverProfile);
-        }
+            if ($user->isSupplier()) {
+                $this->catalog->createSupplier([
+                    'user_id' => $user->id,
+                    'business_name' => $data['business_name'],
+                    'description' => $data['business_description'] ?? null,
+                    'email' => $data['email'] ?? null,
+                    'phone' => $phone,
+                    'address' => $data['business_address'],
+                    'status' => 'pending',
+                    'store' => [
+                        'name' => $data['store_name'] ?? $data['business_name'].' Store',
+                        'address' => $data['business_address'],
+                    ],
+                ]);
+            }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+            $token = $user->createToken('auth_token')->plainTextToken;
 
-        return [
-            'user'  => $this->formatUser($user),
-            'token' => $token,
-        ];
+            return [
+                'user' => $this->formatUser($user),
+                'token' => $token,
+            ];
+        });
     }
 
     /**
@@ -91,6 +111,7 @@ class AuthService
      * Throws ValidationException if credentials are invalid.
      *
      * @return array{ user: array<string, mixed>, token: string }
+     *
      * @throws ValidationException
      */
     public function login(string $identifier, string $password): array
@@ -100,26 +121,26 @@ class AuthService
 
         if ($isAdminEmail) {
             $user = User::query()
-                ->where('role', User::ROLE_ADMIN)
+                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPPLIER])
                 ->where('email', strtolower(trim($identifier)))
                 ->first();
         } else {
             $normalizedPhone = PhoneNumber::normalize($identifier);
             $user = User::query()
-                ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER])
+                ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER, User::ROLE_SUPPLIER])
                 ->where('phone', $normalizedPhone)
                 ->first();
 
-            if (!$user) {
+            if (! $user) {
                 $user = User::query()
-                    ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER])
+                    ->whereIn('role', [User::ROLE_CUSTOMER, User::ROLE_DRIVER, User::ROLE_SUPPLIER])
                     ->whereNotNull('phone')
                     ->get()
                     ->first(fn (User $candidate): bool => PhoneNumber::normalize($candidate->phone) === $normalizedPhone);
             }
         }
 
-        if (!$user || !Hash::check($password, $user->password)) {
+        if (! $user || ! Hash::check($password, $user->password)) {
             throw ValidationException::withMessages([
                 $field => ['The provided credentials are incorrect.'],
             ]);
@@ -130,7 +151,7 @@ class AuthService
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return [
-            'user'  => $this->formatUser($user),
+            'user' => $this->formatUser($user),
             'token' => $token,
         ];
     }
@@ -147,7 +168,7 @@ class AuthService
     {
         $user = $this->findPublicRecoveryUser($identifier);
 
-        if (!$user) {
+        if (! $user) {
             throw ValidationException::withMessages([
                 'identifier' => ['No customer or driver account was found for that number.'],
             ]);
@@ -184,7 +205,7 @@ class AuthService
 
         $identifier = $data['identifier'];
         $user = $this->findUserForPasswordReset($identifier);
-        if (!$user) {
+        if (! $user) {
             return $response;
         }
 
@@ -206,10 +227,10 @@ class AuthService
         Log::info('Password reset link generated.', [
             'user_id' => $user->id,
             'identifier' => $this->maskedIdentifier($identifier),
-            'has_deliverable_email' => !$this->isSyntheticEmail($user->email),
+            'has_deliverable_email' => ! $this->isSyntheticEmail($user->email),
         ]);
 
-        if (!app()->environment('production') || !$user->isAdmin()) {
+        if (! app()->environment('production') || ! $user->isAdmin()) {
             $response['reset_url'] = $resetUrl;
         }
 
@@ -220,7 +241,7 @@ class AuthService
      * Reset a user's password using a valid token and revoke existing API
      * tokens so old sessions cannot continue after recovery.
      *
-     * @param array{identifier: string, token: string, password: string} $data
+     * @param  array{identifier: string, token: string, password: string}  $data
      * @return array{message: string}
      *
      * @throws ValidationException
@@ -228,15 +249,15 @@ class AuthService
     public function resetPassword(array $data): array
     {
         $user = $this->findUserForPasswordReset($data['identifier']);
-        if (!$user) {
+        if (! $user) {
             throw $this->invalidPasswordReset();
         }
 
         $record = DB::table('password_reset_tokens')->where('email', $user->email)->first();
 
         if (
-            !$record
-            || !Hash::check((string) $data['token'], (string) $record->token)
+            ! $record
+            || ! Hash::check((string) $data['token'], (string) $record->token)
             || $this->passwordResetExpired($record->created_at)
         ) {
             throw $this->invalidPasswordReset();
@@ -265,8 +286,9 @@ class AuthService
     /**
      * Update the authenticated user's own profile.
      *
-     * @param  array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
+     *
      * @throws ValidationException
      */
     public function updateProfile(User $user, array $data): array
@@ -303,7 +325,7 @@ class AuthService
                 'vehicle_capacity_liters' => $data['vehicle_capacity_liters'],
             ];
 
-            if (!$user->driverProfile && Schema::hasColumn('driver_profiles', 'driver_number')) {
+            if (! $user->driverProfile && Schema::hasColumn('driver_profiles', 'driver_number')) {
                 $driverProfile['driver_number'] = $this->driverNumberFor($user);
             }
 
@@ -322,21 +344,29 @@ class AuthService
     {
         $user->loadMissing(['driverProfile', 'roles.permissions']);
 
+        if (Schema::hasTable('suppliers')) {
+            $user->loadMissing('supplier.store');
+        }
+
         $data = [
-            'id'                  => $user->id,
-            'name'                => $user->name,
-            'email'               => $user->email,
-            'phone'               => $user->phone,
-            'customer_number'     => $user->customer_number,
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'customer_number' => $user->customer_number,
             'default_location_name' => $user->default_location_name,
-            'role'                => $user->role,
-            'default_latitude'    => $user->default_latitude,
-            'default_longitude'   => $user->default_longitude,
-            'saved_locations'     => $user->saved_locations ?? [],
+            'role' => $user->role,
+            'default_latitude' => $user->default_latitude,
+            'default_longitude' => $user->default_longitude,
+            'saved_locations' => $user->saved_locations ?? [],
         ];
 
         if ($user->isDriver()) {
             $data['driver_profile'] = $user->driverProfile;
+        }
+
+        if ($user->isSupplier()) {
+            $data['supplier'] = $user->supplier;
         }
 
         if ($user->isAdmin()) {
@@ -352,7 +382,7 @@ class AuthService
      */
     private function adminPermissionNames(User $user): array
     {
-        if (!Schema::hasTable('permissions') || !Schema::hasTable('roles')) {
+        if (! Schema::hasTable('permissions') || ! Schema::hasTable('roles')) {
             return [];
         }
 
@@ -392,7 +422,7 @@ class AuthService
     {
         if (str_contains($identifier, '@')) {
             return User::query()
-                ->where('role', User::ROLE_ADMIN)
+                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPPLIER])
                 ->where('email', strtolower(trim($identifier)))
                 ->first();
         }
@@ -415,7 +445,7 @@ class AuthService
             return $customer;
         }
 
-        if (!Schema::hasColumn('driver_profiles', 'driver_number')) {
+        if (! Schema::hasColumn('driver_profiles', 'driver_number')) {
             return null;
         }
 
@@ -436,7 +466,7 @@ class AuthService
      */
     private function verifyPasswordResetOrderAnswers(User $user, array $data): void
     {
-        if ($user->isAdmin()) {
+        if ($user->isAdmin() || $user->isSupplier()) {
             return;
         }
 
@@ -452,7 +482,7 @@ class AuthService
 
         $errors = [];
         foreach ($requiredFields as $field => $message) {
-            if (!array_key_exists($field, $data) || $data[$field] === null || $data[$field] === '') {
+            if (! array_key_exists($field, $data) || $data[$field] === null || $data[$field] === '') {
                 $errors[$field] = [$message];
             }
         }
@@ -462,7 +492,7 @@ class AuthService
         }
 
         $order = $this->lastOrderForPasswordReset($user);
-        if (!$order) {
+        if (! $order) {
             throw ValidationException::withMessages([
                 'identifier' => ['No previous order was found for this account. Please contact support to recover the password.'],
             ]);
@@ -472,7 +502,7 @@ class AuthService
         $dateMatches = Carbon::parse((string) $data['last_order_date'])->toDateString() === $order->created_at?->toDateString();
         $litresMatches = (int) $data['last_order_liters'] === (int) $order->quantity_liters;
 
-        if (!$amountMatches || !$dateMatches || !$litresMatches) {
+        if (! $amountMatches || ! $dateMatches || ! $litresMatches) {
             throw ValidationException::withMessages([
                 'identifier' => ['We could not verify those last order details. Check the amount, date, and litres, then try again.'],
             ]);
@@ -504,7 +534,7 @@ class AuthService
     {
         $frontendUrl = rtrim((string) config('app.frontend_url', config('payfast.frontend_url', 'http://localhost:3000')), '/');
 
-        return $frontendUrl . '/reset-password?' . http_build_query([
+        return $frontendUrl.'/reset-password?'.http_build_query([
             'identifier' => $identifier,
             'token' => $token,
         ]);
@@ -518,13 +548,13 @@ class AuthService
 
         try {
             Mail::raw(
-                "Hello {$user->name},\n\nUse this link to reset your WaterDrops password:\n{$resetUrl}\n\nThis link expires in "
-                . self::PASSWORD_RESET_EXPIRY_MINUTES
-                . " minutes.\n\nIf you did not request this, you can ignore this message.",
+                "Hello {$user->name},\n\nUse this link to reset your KasiVibes password:\n{$resetUrl}\n\nThis link expires in "
+                .self::PASSWORD_RESET_EXPIRY_MINUTES
+                ." minutes.\n\nIf you did not request this, you can ignore this message.",
                 function ($message) use ($user): void {
                     $message
                         ->to($user->email, $user->name)
-                        ->subject('Reset your WaterDrops password');
+                        ->subject('Reset your KasiVibes password');
                 }
             );
         } catch (Throwable $e) {
@@ -543,7 +573,7 @@ class AuthService
 
     private function passwordResetExpired(mixed $createdAt): bool
     {
-        if (!$createdAt) {
+        if (! $createdAt) {
             return true;
         }
 
@@ -563,15 +593,16 @@ class AuthService
     {
         if (str_contains($identifier, '@')) {
             [$name, $domain] = array_pad(explode('@', $identifier, 2), 2, '');
-            return substr($name, 0, 2) . '***@' . $domain;
+
+            return substr($name, 0, 2).'***@'.$domain;
         }
 
-        return substr($identifier, 0, 4) . '***' . substr($identifier, -2);
+        return substr($identifier, 0, 4).'***'.substr($identifier, -2);
     }
 
     private function ensureCustomerNumber(User $user): void
     {
-        if (!$user->isCustomer() || !Schema::hasColumn('users', 'customer_number') || $user->customer_number) {
+        if (! $user->isCustomer() || ! Schema::hasColumn('users', 'customer_number') || $user->customer_number) {
             return;
         }
 
@@ -582,11 +613,11 @@ class AuthService
 
     private function customerNumberFor(User $user): string
     {
-        return sprintf('WD-C-%06d', $user->id);
+        return sprintf('KV-C-%06d', $user->id);
     }
 
     private function driverNumberFor(User $user): string
     {
-        return sprintf('WD-D-%06d', $user->id);
+        return sprintf('KV-D-%06d', $user->id);
     }
 }

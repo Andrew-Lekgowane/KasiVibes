@@ -48,6 +48,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             AdminAccessSeeder::class,
             AdminSeeder::class,
+            MarketplaceSeeder::class,
         ]);
     }
 }

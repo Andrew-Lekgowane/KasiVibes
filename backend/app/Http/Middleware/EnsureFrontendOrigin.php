@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureFrontendOrigin
 {
     private const CLIENT_HEADER = 'X-WaterDrops-Client';
+
     private const CLIENT_HEADER_VALUE = 'waterdrops-web';
 
     public function handle(Request $request, Closure $next): Response
@@ -23,7 +24,7 @@ class EnsureFrontendOrigin
         if ($requestOrigin !== null && in_array($requestOrigin, $allowedOrigins, true)) {
             if ($request->headers->get(self::CLIENT_HEADER) !== self::CLIENT_HEADER_VALUE) {
                 return response()->json([
-                    'message' => 'Pricing is available from the WaterDrops website.',
+                    'message' => 'Pricing is available from the KasiVibes website.',
                 ], 403);
             }
 
@@ -31,7 +32,7 @@ class EnsureFrontendOrigin
         }
 
         return response()->json([
-            'message' => 'Pricing is available from the WaterDrops website.',
+            'message' => 'Pricing is available from the KasiVibes website.',
         ], 403);
     }
 
@@ -71,14 +72,14 @@ class EnsureFrontendOrigin
         $scheme = $parts['scheme'] ?? null;
         $host = $parts['host'] ?? null;
 
-        if (!is_string($scheme) || !is_string($host)) {
+        if (! is_string($scheme) || ! is_string($host)) {
             return null;
         }
 
-        $origin = strtolower($scheme) . '://' . strtolower($host);
+        $origin = strtolower($scheme).'://'.strtolower($host);
 
         if (isset($parts['port'])) {
-            $origin .= ':' . $parts['port'];
+            $origin .= ':'.$parts['port'];
         }
 
         return rtrim($origin, '/');

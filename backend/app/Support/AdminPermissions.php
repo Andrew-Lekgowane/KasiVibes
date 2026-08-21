@@ -7,18 +7,35 @@ class AdminPermissions
     public const ROLE_SUPER_ADMIN = 'Super Admin';
 
     public const VIEW_DASHBOARD = 'view dashboard';
+
     public const VIEW_USERS = 'view users';
+
     public const MANAGE_USERS = 'manage users';
+
     public const MANAGE_ADMINS = 'manage admins';
+
     public const VIEW_AUDIT_LOGS = 'view audit logs';
+
     public const VIEW_ORDERS = 'view orders';
+
     public const MANAGE_ORDERS = 'manage orders';
+
     public const MANAGE_DRIVERS = 'manage drivers';
+
     public const VIEW_FEES = 'view fees';
+
     public const MANAGE_PAYMENTS = 'manage payments';
+
     public const MANAGE_SETTINGS = 'manage settings';
+
     public const MANAGE_FEEDBACK = 'manage feedback';
+
     public const MANAGE_SUPPORT = 'manage support';
+
+    public const MANAGE_MARKETPLACE = 'manage marketplace';
+
+    public const MODERATE_REVIEWS = 'moderate marketplace reviews';
+
     public const MANAGE_PURIFIED_WATER_PRODUCTS = 'manage purified water products';
 
     /**
@@ -38,6 +55,8 @@ class AdminPermissions
             self::VIEW_FEES => ['label' => 'View platform fees', 'group' => 'Finance'],
             self::MANAGE_PAYMENTS => ['label' => 'Review driver payment submissions', 'group' => 'Finance'],
             self::MANAGE_SETTINGS => ['label' => 'Manage pricing and platform settings', 'group' => 'Settings'],
+            self::MANAGE_MARKETPLACE => ['label' => 'Manage suppliers, stores, categories, and products', 'group' => 'Marketplace'],
+            self::MODERATE_REVIEWS => ['label' => 'Moderate marketplace reviews', 'group' => 'Marketplace'],
             self::MANAGE_PURIFIED_WATER_PRODUCTS => ['label' => 'Manage purified water suppliers and products', 'group' => 'Settings'],
             self::MANAGE_FEEDBACK => ['label' => 'Manage feedback inbox', 'group' => 'Support'],
             self::MANAGE_SUPPORT => ['label' => 'Reply to support tickets', 'group' => 'Support'],
@@ -66,6 +85,8 @@ class AdminPermissions
                 self::VIEW_ORDERS,
                 self::MANAGE_ORDERS,
                 self::MANAGE_DRIVERS,
+                self::MANAGE_MARKETPLACE,
+                self::MODERATE_REVIEWS,
                 self::MANAGE_PURIFIED_WATER_PRODUCTS,
                 self::MANAGE_FEEDBACK,
                 self::MANAGE_SUPPORT,

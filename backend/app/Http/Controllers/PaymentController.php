@@ -40,13 +40,13 @@ class PaymentController extends Controller
 
     public function initiatePayfast(InitiateDriverPayfastRequest $request): JsonResponse
     {
-        if (!PlatformSetting::isPayfastEnabled()) {
+        if (! PlatformSetting::isPayfastEnabled()) {
             return response()->json([
                 'message' => PlatformSetting::getPayfastDisabledMessage(),
             ], 423);
         }
 
-        if (!$this->payfastIsConfigured()) {
+        if (! $this->payfastIsConfigured()) {
             return response()->json([
                 'message' => 'Online payments are not fully configured yet. Please use EFT or try again later.',
             ], 503);
@@ -94,16 +94,16 @@ class PaymentController extends Controller
         $fields = [
             'merchant_id' => (string) config('payfast.merchant_id'),
             'merchant_key' => (string) config('payfast.merchant_key'),
-            'return_url' => $frontendUrl . '/driver/payments?payfast=return',
-            'cancel_url' => $frontendUrl . '/driver/payments?payfast=cancel',
-            'notify_url' => $backendUrl . '/api/payments/payfast/notify',
+            'return_url' => $frontendUrl.'/driver/payments?payfast=return',
+            'cancel_url' => $frontendUrl.'/driver/payments?payfast=cancel',
+            'notify_url' => $backendUrl.'/api/payments/payfast/notify',
             'name_first' => $this->splitFirstName($user->name),
             'name_last' => $this->splitLastName($user->name),
             'email_address' => $user->email,
             'm_payment_id' => $payment->external_reference,
             'amount' => number_format($amount, 2, '.', ''),
-            'item_name' => 'WaterDrops driver commission payment',
-            'item_description' => 'Payment towards outstanding WaterDrops platform commission.',
+            'item_name' => 'KasiVibes driver commission payment',
+            'item_description' => 'Payment towards outstanding KasiVibes platform commission.',
             'custom_int1' => (string) $payment->id,
         ];
 
@@ -131,7 +131,7 @@ class PaymentController extends Controller
         if ($outstanding <= 0) {
             return response()->json([
                 'message' => 'You have no outstanding balance — nothing to submit.',
-                'errors'  => [
+                'errors' => [
                     'amount' => ['You do not owe the system anything right now.'],
                 ],
             ], 422);
@@ -147,7 +147,7 @@ class PaymentController extends Controller
         if ($remainingToSubmit <= 0) {
             return response()->json([
                 'message' => 'You already have a pending submission covering your balance. Please wait for the admin to review it.',
-                'errors'  => [
+                'errors' => [
                     'amount' => ['A pending submission already covers what you owe. You cannot submit the same amount twice.'],
                 ],
             ], 422);
@@ -157,7 +157,7 @@ class PaymentController extends Controller
         if ((float) $validated['amount'] > $remainingToSubmit + 0.01) {
             return response()->json([
                 'message' => 'Amount exceeds what you still owe after pending submissions.',
-                'errors'  => [
+                'errors' => [
                     'amount' => [sprintf(
                         'You can submit at most R %.2f (balance outstanding R %.2f minus pending R %.2f).',
                         $remainingToSubmit,
@@ -172,17 +172,17 @@ class PaymentController extends Controller
         $proofType = null;
 
         if ($request->hasFile('proof') && $request->file('proof')->isValid()) {
-            $file      = $request->file('proof');
+            $file = $request->file('proof');
             $proofPath = $file->store('payment_proofs', 'public');
             $proofType = in_array(strtolower($file->getClientOriginalExtension()), ['pdf']) ? 'pdf' : 'image';
         }
 
         $payment = DriverPayment::create([
-            'driver_id'       => $user->id,
-            'amount'          => $validated['amount'],
-            'payment_method'  => 'manual',
-            'driver_note'     => $validated['driver_note'] ?? null,
-            'proof_file'      => $proofPath,
+            'driver_id' => $user->id,
+            'amount' => $validated['amount'],
+            'payment_method' => 'manual',
+            'driver_note' => $validated['driver_note'] ?? null,
+            'proof_file' => $proofPath,
             'proof_file_type' => $proofType,
         ]);
 
@@ -200,11 +200,13 @@ class PaymentController extends Controller
 
         if ($reference === '' || $signature === '') {
             Log::warning('PayFast ITN missing reference or signature.', ['payload' => $payload]);
+
             return response()->json(['message' => 'Invalid notification.'], 400);
         }
 
-        if (!$this->payfastSignatureMatches($payload, $signature)) {
+        if (! $this->payfastSignatureMatches($payload, $signature)) {
             Log::warning('PayFast ITN signature mismatch.', ['reference' => $reference]);
+
             return response()->json(['message' => 'Invalid signature.'], 400);
         }
 
@@ -212,8 +214,9 @@ class PaymentController extends Controller
             ->where('payment_method', 'payfast')
             ->first();
 
-        if (!$payment) {
+        if (! $payment) {
             Log::warning('PayFast ITN payment not found.', ['reference' => $reference]);
+
             return response()->json(['message' => 'Payment not found.'], 404);
         }
 
@@ -224,6 +227,7 @@ class PaymentController extends Controller
                 'expected' => $payment->amount,
                 'received' => $gross,
             ]);
+
             return response()->json(['message' => 'Amount mismatch.'], 400);
         }
 
@@ -281,22 +285,22 @@ class PaymentController extends Controller
             ->get(['id', 'platform_fee', 'updated_at']);
 
         $totalDeliveries = $deliveredOrders->count();
-        $totalAccepted   = $user->ordersAsDriver()
+        $totalAccepted = $user->ordersAsDriver()
             ->whereIn('status', ['accepted', 'in_progress', 'delivered', 'cancelled'])
             ->count();
 
         // Payment stats — snapshotted commission only; rows with NULL are
         // treated as 0 (should only happen for very old historical orders).
-        $totalOwed      = (float) $deliveredOrders->sum(
+        $totalOwed = (float) $deliveredOrders->sum(
             fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
         );
-        $confirmedPaid  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
-        $pendingAmount  = $this->pendingSubmittedAmount($user->id);
+        $confirmedPaid = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
+        $pendingAmount = $this->pendingSubmittedAmount($user->id);
         $confirmedCount = DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->count();
-        $pendingCount   = DriverPayment::where('driver_id', $user->id)->where('status', 'pending')->count();
-        $rejectedCount  = DriverPayment::where('driver_id', $user->id)->where('status', 'rejected')->count();
+        $pendingCount = DriverPayment::where('driver_id', $user->id)->where('status', 'pending')->count();
+        $rejectedCount = DriverPayment::where('driver_id', $user->id)->where('status', 'rejected')->count();
         $totalSubmitted = DriverPayment::where('driver_id', $user->id)->count();
-        $outstanding    = max(0.0, $totalOwed - $confirmedPaid);
+        $outstanding = max(0.0, $totalOwed - $confirmedPaid);
 
         // ── Current billing cycle ────────────────────────────────────────────
         // Find the most recent confirmed payment so we can count only deliveries
@@ -315,7 +319,7 @@ class PaymentController extends Controller
         );
 
         $cycleDeliveries = $cycleOrders->count();
-        $cycleOwed       = (float) $cycleOrders->sum(
+        $cycleOwed = (float) $cycleOrders->sum(
             fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
         );
 
@@ -327,31 +331,31 @@ class PaymentController extends Controller
         if ($totalOwed <= 0) {
             $paymentScore = 60;
         } else {
-            $paidRatio    = min(1.0, $confirmedPaid / $totalOwed);
+            $paidRatio = min(1.0, $confirmedPaid / $totalOwed);
             $paymentScore = $paidRatio * 60;
             if ($totalSubmitted > 0) {
                 $rejectionPenalty = ($rejectedCount / $totalSubmitted) * 10;
-                $paymentScore     = max(0, $paymentScore - $rejectionPenalty);
+                $paymentScore = max(0, $paymentScore - $rejectionPenalty);
             }
         }
 
         $cooperationScore = (int) round($deliveryScore + $paymentScore);
 
         // Rating label
-        $ratingLabel = match(true) {
+        $ratingLabel = match (true) {
             $cooperationScore >= 90 => 'Excellent',
             $cooperationScore >= 75 => 'Good',
             $cooperationScore >= 60 => 'Average',
             $cooperationScore >= 40 => 'Needs Improvement',
-            default                 => 'Poor',
+            default => 'Poor',
         };
 
-        $ratingStars = match(true) {
+        $ratingStars = match (true) {
             $cooperationScore >= 90 => 5,
             $cooperationScore >= 75 => 4,
             $cooperationScore >= 60 => 3,
             $cooperationScore >= 40 => 2,
-            default                 => 1,
+            default => 1,
         };
 
         // Latest payment claim
@@ -364,36 +368,37 @@ class PaymentController extends Controller
 
         return response()->json([
             // Balance — current cycle (resets after each confirmed payment)
-            'commission_percent'    => PlatformSetting::getCommissionPercent(),
-            'total_deliveries'      => $totalDeliveries,
-            'cycle_deliveries'      => $cycleDeliveries,   // deliveries since last payment
-            'cycle_owed'            => $cycleOwed,          // commission for those deliveries (resets to 0)
-            'total_owed'            => $totalOwed,          // all-time (for cooperation score)
-            'total_confirmed_paid'  => $confirmedPaid,
-            'total_pending_amount'  => $pendingAmount,
-            'balance_outstanding'   => $outstanding,        // real payable amount
-            'payment_threshold'      => $threshold,
-            'threshold_percent'      => $thresholdPercent,
-            'payment_warning_level'  => $paymentWarning['level'],
-            'payment_warning_message'=> $paymentWarning['message'],
-            'is_payment_blocked'     => $outstanding >= $threshold,
-            'last_confirmed_at'     => $lastConfirmedAt,
+            'commission_percent' => PlatformSetting::getCommissionPercent(),
+            'total_deliveries' => $totalDeliveries,
+            'cycle_deliveries' => $cycleDeliveries,   // deliveries since last payment
+            'cycle_owed' => $cycleOwed,          // commission for those deliveries (resets to 0)
+            'total_owed' => $totalOwed,          // all-time (for cooperation score)
+            'total_confirmed_paid' => $confirmedPaid,
+            'total_pending_amount' => $pendingAmount,
+            'balance_outstanding' => $outstanding,        // real payable amount
+            'payment_threshold' => $threshold,
+            'threshold_percent' => $thresholdPercent,
+            'payment_warning_level' => $paymentWarning['level'],
+            'payment_warning_message' => $paymentWarning['message'],
+            'is_payment_blocked' => $outstanding >= $threshold,
+            'last_confirmed_at' => $lastConfirmedAt,
             // Payment counts
-            'confirmed_count'       => $confirmedCount,
-            'pending_count'         => $pendingCount,
-            'rejected_count'        => $rejectedCount,
-            'total_submitted'       => $totalSubmitted,
+            'confirmed_count' => $confirmedCount,
+            'pending_count' => $pendingCount,
+            'rejected_count' => $rejectedCount,
+            'total_submitted' => $totalSubmitted,
             // Cooperation
-            'cooperation_score'     => $cooperationScore,
-            'rating_label'          => $ratingLabel,
-            'rating_stars'          => $ratingStars,
+            'cooperation_score' => $cooperationScore,
+            'rating_label' => $ratingLabel,
+            'rating_stars' => $ratingStars,
             // Latest claim for status tracker
-            'latest_payment'        => $latestPayment,
+            'latest_payment' => $latestPayment,
         ]);
     }
 
     /**
      * How much the current driver owes (platform fee outstanding).
+     *
      * @deprecated Use myStats instead.
      */
     public function myBalance(Request $request): JsonResponse
@@ -408,16 +413,16 @@ class PaymentController extends Controller
             ->get(['id', 'platform_fee']);
 
         $deliveries = $deliveredOrders->count();
-        $totalOwed  = (float) $deliveredOrders->sum(
+        $totalOwed = (float) $deliveredOrders->sum(
             fn ($o) => $o->platform_fee !== null ? (float) $o->platform_fee : 0.0
         );
-        $totalPaid  = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
+        $totalPaid = (float) DriverPayment::where('driver_id', $user->id)->where('status', 'confirmed')->sum('amount');
 
         return response()->json([
-            'commission_percent'  => PlatformSetting::getCommissionPercent(),
-            'total_deliveries'    => $deliveries,
-            'total_owed'          => $totalOwed,
-            'total_paid'          => $totalPaid,
+            'commission_percent' => PlatformSetting::getCommissionPercent(),
+            'total_deliveries' => $deliveries,
+            'total_owed' => $totalOwed,
+            'total_paid' => $totalPaid,
             'balance_outstanding' => max(0, $totalOwed - $totalPaid),
         ]);
     }
@@ -468,8 +473,8 @@ class PaymentController extends Controller
         // stale.
         DB::transaction(function () use ($payment, $request, $validated) {
             $payment->update([
-                'status'      => 'confirmed',
-                'admin_note'  => $validated['admin_note'] ?? null,
+                'status' => 'confirmed',
+                'admin_note' => $validated['admin_note'] ?? null,
                 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => Carbon::now(),
             ]);
@@ -489,13 +494,13 @@ class PaymentController extends Controller
 
         $freshPayment = $payment->fresh('driver');
         $paymentLabel = $freshPayment->payment_method === 'manual'
-            ? 'EFT Payment #' . $freshPayment->id
-            : 'Payment #' . $freshPayment->id;
+            ? 'EFT Payment #'.$freshPayment->id
+            : 'Payment #'.$freshPayment->id;
 
         $this->auditLog->record(
             $request->user(),
             'payment.approved',
-            $this->auditLog->actorLabel($request->user()) . ' approved ' . $paymentLabel,
+            $this->auditLog->actorLabel($request->user()).' approved '.$paymentLabel,
             $freshPayment,
             $paymentLabel,
             [
@@ -521,8 +526,8 @@ class PaymentController extends Controller
         $validated = $request->validated();
 
         $payment->update([
-            'status'      => 'rejected',
-            'admin_note'  => $validated['admin_note'],
+            'status' => 'rejected',
+            'admin_note' => $validated['admin_note'],
             'reviewed_by' => $request->user()->id,
             'reviewed_at' => Carbon::now(),
         ]);
@@ -599,7 +604,7 @@ class PaymentController extends Controller
      * PayFast signs non-empty fields in the exact payload order. The optional
      * passphrase is appended only server-side and is never returned by the API.
      *
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function generatePayfastSignature(array $data): string
     {
@@ -610,19 +615,19 @@ class PaymentController extends Controller
             if ($value === null || $value === '') {
                 continue;
             }
-            $pairs[] = $key . '=' . urlencode(trim((string) $value));
+            $pairs[] = $key.'='.urlencode(trim((string) $value));
         }
 
         $passphrase = trim((string) config('payfast.passphrase'));
         if ($passphrase !== '') {
-            $pairs[] = 'passphrase=' . urlencode($passphrase);
+            $pairs[] = 'passphrase='.urlencode($passphrase);
         }
 
         return md5(implode('&', $pairs));
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * @param  array<string, mixed>  $payload
      */
     private function payfastSignatureMatches(array $payload, string $providedSignature): bool
     {
@@ -632,19 +637,21 @@ class PaymentController extends Controller
     private function splitFirstName(string $name): string
     {
         $parts = preg_split('/\s+/', trim($name)) ?: [];
+
         return $parts[0] ?? 'Driver';
     }
 
     private function splitLastName(string $name): string
     {
         $parts = preg_split('/\s+/', trim($name)) ?: [];
-        return count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'WaterDrops';
+
+        return count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'KasiVibes';
     }
 
     private function newPaymentReference(User $user): string
     {
         do {
-            $reference = 'WD-' . $user->id . '-' . Str::upper(Str::random(12));
+            $reference = 'WD-'.$user->id.'-'.Str::upper(Str::random(12));
         } while (DriverPayment::where('external_reference', $reference)->exists());
 
         return $reference;

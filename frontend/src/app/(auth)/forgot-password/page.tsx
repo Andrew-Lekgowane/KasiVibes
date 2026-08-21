@@ -99,7 +99,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
     return (
       <>
         <div className="mb-6">
-          <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+          <p className="mb-2 inline-flex vibe-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
             Check recovery
           </p>
           <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Reset link prepared</h2>
@@ -132,7 +132,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
   return (
     <>
       <div className="mb-6">
-        <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+        <p className="mb-2 inline-flex vibe-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
           Password help
         </p>
         <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Recover your password</h2>

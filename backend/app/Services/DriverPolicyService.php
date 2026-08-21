@@ -78,13 +78,13 @@ class DriverPolicyService
      */
     public function canReceiveOrder(User $driver): bool
     {
-        if (!$driver->isDriver()) {
+        if (! $driver->isDriver()) {
             return false;
         }
 
         $profile = $driver->driverProfile;
 
-        if ($profile === null || !$profile->is_approved) {
+        if ($profile === null || ! $profile->is_approved) {
             return false;
         }
 
@@ -96,7 +96,7 @@ class DriverPolicyService
             return false;
         }
 
-        return !$this->mustPayBeforeNewOrders($driver);
+        return ! $this->mustPayBeforeNewOrders($driver);
     }
 
     /**
@@ -111,12 +111,12 @@ class DriverPolicyService
             return;
         }
 
-        $profile   = $driver->driverProfile;
+        $profile = $driver->driverProfile;
         $threshold = $this->getMinimumPaymentThreshold($driver);
-        $balance   = $this->getOutstandingBalance($driver);
+        $balance = $this->getOutstandingBalance($driver);
 
         // Pick the most relevant reason so the UI shows the right message.
-        if ($profile === null || !$profile->is_approved) {
+        if ($profile === null || ! $profile->is_approved) {
             throw ValidationException::withMessages([
                 'driver' => ['Driver account is not approved and cannot receive orders.'],
             ]);
@@ -160,12 +160,13 @@ class DriverPolicyService
 
         // If the payment-policy migration hasn't been applied yet, there are
         // no columns to write to. Log once and bail out without crashing.
-        if (!$this->policyColumnsExist()) {
+        if (! $this->policyColumnsExist()) {
             Log::warning(
-                'DriverPolicyService::recomputeDriverState skipped for user #' . $driver->id
-                . ' — driver_profiles is missing payment_count/outstanding_balance/is_blocked. '
-                . 'Run: php artisan migrate'
+                'DriverPolicyService::recomputeDriverState skipped for user #'.$driver->id
+                .' — driver_profiles is missing payment_count/outstanding_balance/is_blocked. '
+                .'Run: php artisan migrate'
             );
+
             return $profile;
         }
 
@@ -190,12 +191,12 @@ class DriverPolicyService
         $isBlocked = $outstanding >= $threshold;
 
         $profile->forceFill([
-            'payment_count'       => $paymentCount,
+            'payment_count' => $paymentCount,
             'outstanding_balance' => $outstanding,
             // Auto-block crosses threshold; auto-unblock when paid back down.
             // An admin-set hard block (via a separate flow) should live in
             // its own column if needed — this one is policy-driven.
-            'is_blocked'          => $isBlocked,
+            'is_blocked' => $isBlocked,
         ])->save();
 
         if ($isBlocked) {
@@ -238,18 +239,19 @@ class DriverPolicyService
     private function returnAcceptedOrdersToPool(User $driver): void
     {
         Order::where('driver_id', $driver->id)
-            ->where('status', Order::STATUS_ACCEPTED)
+            ->whereIn('status', [Order::STATUS_ACCEPTED, Order::STATUS_READY])
             ->get()
             ->each(function (Order $order) use ($driver): void {
+                $releasedStatus = $order->store_id !== null ? Order::STATUS_READY : Order::STATUS_PENDING;
                 $order->update([
                     'driver_id' => null,
-                    'status' => Order::STATUS_PENDING,
+                    'status' => $releasedStatus,
                     'platform_fee' => null,
                 ]);
 
                 OrderStatusLog::create([
                     'order_id' => $order->id,
-                    'status' => Order::STATUS_PENDING,
+                    'status' => $releasedStatus,
                     'changed_by' => $driver->id,
                     'note' => 'Returned to available orders because the driver reached the payment limit.',
                 ]);

@@ -15,12 +15,12 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
 
   return (
     <>
-      <header className="h-14 bg-white border-b border-water-100 flex items-center justify-between px-4 shrink-0">
+      <header className="h-14 shrink-0 border-b border-white/70 bg-white/75 px-4 shadow-sm backdrop-blur-xl flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
           {/* Hamburger — mobile only */}
           <button
             onClick={onMenuToggle}
-            className="lg:hidden p-1.5 rounded-lg text-gray-500 hover:bg-water-50 transition-colors shrink-0"
+            className="lg:hidden p-1.5 rounded-lg text-gray-500 hover:bg-white/80 hover:text-water-700 transition-colors shrink-0"
             aria-label="Open menu"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -36,7 +36,7 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
             <button
               onClick={() => setFeedbackOpen(true)}
               title="Give Feedback"
-              className="p-1.5 rounded-lg text-gray-500 hover:bg-water-50 hover:text-water-700 transition-colors"
+              className="p-1.5 rounded-lg text-gray-500 hover:bg-white/80 hover:text-water-700 transition-colors"
               aria-label="Give feedback"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -45,7 +45,7 @@ export function Navbar({ title, onMenuToggle }: NavbarProps) {
             </button>
 
             {/* User avatar */}
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-water-500 to-navy-700 flex items-center justify-center text-white text-sm font-semibold shrink-0 shadow-water">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary-500 via-water-500 to-navy-800 flex items-center justify-center text-white text-sm font-semibold shrink-0 shadow-water">
               {user.name.charAt(0).toUpperCase()}
             </div>
             <span className="text-sm font-medium text-navy-800 hidden sm:block max-w-[120px] truncate">{user.name}</span>

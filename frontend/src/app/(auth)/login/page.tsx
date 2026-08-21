@@ -32,12 +32,12 @@ export default function LoginPage() {
   return (
     <>
       <div className="mb-5">
-        <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+        <p className="mb-2 inline-flex vibe-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
           Welcome back
         </p>
-        <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Sign in to WaterDrops</h2>
+        <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Sign in to KasiVibes</h2>
         <p className="mt-1.5 text-sm leading-5 text-gray-500">
-          Sign in with your registered cell number.
+          Sign in with your registered cell number to manage orders, deliveries, and updates.
         </p>
       </div>
 

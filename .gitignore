@@ -7,12 +7,19 @@ backend/storage/framework/sessions/*
 backend/storage/framework/views/*
 backend/bootstrap/cache/*
 backend/storage/logs/
+backend/storage/app/public/payment_proofs/
+backend/.phpunit.result.cache
 
 # Frontend
 frontend/node_modules/
 frontend/.next/
 frontend/.env
 frontend/.env.local
+*.tsbuildinfo
+
+# Generated output
+output/
+outputs/
 
 # OS files
 .DS_Store

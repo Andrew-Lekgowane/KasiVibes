@@ -53,7 +53,7 @@ function ResetPasswordForm(): React.JSX.Element {
     return (
       <>
         <div className="mb-6">
-          <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+          <p className="mb-2 inline-flex vibe-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
             Password reset
           </p>
           <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Your password is updated</h2>
@@ -75,7 +75,7 @@ function ResetPasswordForm(): React.JSX.Element {
   return (
     <>
       <div className="mb-6">
-        <p className="mb-2 inline-flex water-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
+        <p className="mb-2 inline-flex vibe-brush px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white">
           New password
         </p>
         <h2 className="text-2xl font-black leading-tight text-navy-950 sm:text-3xl">Choose a new password</h2>

@@ -23,6 +23,7 @@ class PushNotificationService
 
         if ($userIds->isEmpty()) {
             $this->logStage('push.skipped_no_recipients');
+
             return;
         }
 
@@ -32,13 +33,14 @@ class PushNotificationService
             'payload_url' => $payload['url'] ?? null,
         ]);
 
-        if (!$this->isConfigured()) {
+        if (! $this->isConfigured()) {
             Log::warning('Web Push delivery skipped because VAPID is not configured.', [
                 'recipient_ids' => $userIds->all(),
                 'has_public_key' => trim((string) config('notifications.web_push.public_key')) !== '',
                 'has_private_key' => trim((string) config('notifications.web_push.private_key')) !== '',
                 'has_subject' => trim((string) config('notifications.web_push.subject')) !== '',
             ]);
+
             return;
         }
 
@@ -51,6 +53,7 @@ class PushNotificationService
             $this->logStage('push.skipped_no_active_subscriptions', [
                 'recipient_ids' => $userIds->all(),
             ]);
+
             return;
         }
 
@@ -70,6 +73,7 @@ class PushNotificationService
                 'payload' => $payload,
                 'exception' => $e,
             ]);
+
             return;
         }
 
@@ -111,7 +115,7 @@ class PushNotificationService
     private function normalizePayload(array $payload): array
     {
         return [
-            'title' => $payload['title'] ?? 'WaterDrops',
+            'title' => $payload['title'] ?? 'KasiVibes',
             'body' => $payload['body'] ?? 'You have a new notification.',
             'url' => $payload['url'] ?? '/',
             'icon' => $payload['icon'] ?? '/icon.svg',
@@ -157,6 +161,7 @@ class PushNotificationService
                     'user_id' => $subscription->user_id,
                     'endpoint_hash' => $subscription->endpoint_hash,
                 ]);
+
                 return;
             }
 
@@ -202,10 +207,10 @@ class PushNotificationService
      */
     private function logStage(string $stage, array $context = []): void
     {
-        if (!config('notifications.logging.enabled')) {
+        if (! config('notifications.logging.enabled')) {
             return;
         }
 
-        Log::info('Notifications: ' . $stage, $context);
+        Log::info('Notifications: '.$stage, $context);
     }
 }

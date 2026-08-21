@@ -60,7 +60,7 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
           <div>
             <p className="font-semibold text-gray-800 text-lg">Thank you!</p>
             <p className="text-sm text-gray-500 mt-1">
-              Your feedback helps us improve WaterDrops for everyone.
+              Your feedback helps us improve KasiVibes for everyone.
             </p>
           </div>
           <div className="flex gap-3 w-full mt-2">

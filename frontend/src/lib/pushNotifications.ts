@@ -18,7 +18,7 @@ interface EnsurePushSubscriptionOptions {
   requestPermission?: boolean
 }
 
-const LOG_PREFIX = '[WaterDrops Notifications]'
+const LOG_PREFIX = '[KasiVibes Notifications]'
 const debugEnabled = process.env.NEXT_PUBLIC_NOTIFICATION_DEBUG !== 'false'
 
 function logStage(stage: string, detail?: unknown): void {
@@ -127,7 +127,7 @@ function subscriptionToPayload(subscription: PushSubscription): PushSubscription
   }
 }
 
-export async function ensurePushSubscription(options: EnsurePushSubscriptionOptions = {}): Promise<PushSetupResult> {
+async function setupPushSubscription(options: EnsurePushSubscriptionOptions = {}): Promise<PushSetupResult> {
   const requestPermission = options.requestPermission ?? true
   logStage('support.check', {
     hasWindow: typeof window !== 'undefined',
@@ -149,18 +149,6 @@ export async function ensurePushSubscription(options: EnsurePushSubscriptionOpti
     return { status: 'denied', detail: 'Browser notification permission is blocked.' }
   }
 
-  logStage('service_worker.register.started', { script: '/sw.js' })
-  const registration = await navigator.serviceWorker.register('/sw.js')
-  logStage('service_worker.register.completed', {
-    scope: registration.scope,
-    active: Boolean(registration.active),
-    installing: Boolean(registration.installing),
-    waiting: Boolean(registration.waiting),
-  })
-
-  await navigator.serviceWorker.ready
-  logStage('service_worker.ready', { scope: registration.scope })
-
   if (Notification.permission !== 'granted' && !requestPermission) {
     logStage('permission.default_waiting_for_user_gesture')
     return { status: Notification.permission, detail: 'Waiting for an explicit user action to request permission.' }
@@ -174,6 +162,18 @@ export async function ensurePushSubscription(options: EnsurePushSubscriptionOpti
   if (permission !== 'granted') {
     return { status: permission, detail: 'Notification permission was not granted.' }
   }
+
+  logStage('service_worker.register.started', { script: '/sw.js' })
+  const registration = await navigator.serviceWorker.register('/sw.js')
+  logStage('service_worker.register.completed', {
+    scope: registration.scope,
+    active: Boolean(registration.active),
+    installing: Boolean(registration.installing),
+    waiting: Boolean(registration.waiting),
+  })
+
+  await navigator.serviceWorker.ready
+  logStage('service_worker.ready', { scope: registration.scope })
 
   logStage('backend.public_key.request.started')
   let keyResponse
@@ -250,14 +250,32 @@ export async function ensurePushSubscription(options: EnsurePushSubscriptionOpti
   return { status: 'subscribed' }
 }
 
-export async function unsubscribeCurrentPushSubscription(): Promise<void> {
+export async function ensurePushSubscription(options: EnsurePushSubscriptionOptions = {}): Promise<PushSetupResult> {
+  try {
+    return await setupPushSubscription(options)
+  } catch (error) {
+    logWarning('setup.unavailable', {
+      name: error instanceof DOMException ? error.name : undefined,
+    })
+
+    return {
+      status: 'failed',
+      detail: 'Browser notifications are unavailable right now. KasiVibes will continue to work normally.',
+    }
+  }
+}
+
+export async function unsubscribeCurrentPushSubscription(authToken?: string | null): Promise<void> {
   if (!isPushSupported()) {
     logStage('unsubscribe.skipped_unsupported')
     return
   }
 
-  const registration = await navigator.serviceWorker.getRegistration('/sw.js')
-    ?? await navigator.serviceWorker.ready
+  const registration = await navigator.serviceWorker.getRegistration()
+  if (!registration) {
+    logStage('unsubscribe.skipped_no_registration')
+    return
+  }
 
   const subscription = await registration.pushManager.getSubscription()
   if (!subscription) {
@@ -267,7 +285,7 @@ export async function unsubscribeCurrentPushSubscription(): Promise<void> {
 
   try {
     logStage('backend.subscription.delete.started', { endpoint: subscription.endpoint })
-    await notificationApi.deletePushSubscription(subscription.endpoint)
+    await notificationApi.deletePushSubscription(subscription.endpoint, authToken)
     logStage('backend.subscription.delete.completed')
   } catch (error) {
     logError('backend.subscription.delete.failed', error)

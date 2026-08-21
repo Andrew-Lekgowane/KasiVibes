@@ -36,7 +36,7 @@ class NewOrderCreatedNotification extends Notification implements SendsPushNotif
         return $this->payload() + [
             'icon' => '/icon.svg',
             'badge' => '/icon.svg',
-            'tag' => 'order-created-' . $this->order->id,
+            'tag' => 'order-created-'.$this->order->id,
             'vibrate' => [120, 60, 120],
         ];
     }
@@ -48,9 +48,9 @@ class NewOrderCreatedNotification extends Notification implements SendsPushNotif
     {
         return [
             'type' => 'order.created',
-            'title' => 'New WaterDrops Order',
+            'title' => 'New KasiVibes Order',
             'body' => 'A new customer has placed an order. Tap to view it.',
-            'url' => '/admin/orders?order=' . $this->order->id,
+            'url' => '/admin/orders?order='.$this->order->id,
             'order_id' => $this->order->id,
             'customer_id' => $this->order->customer_id,
             'created_at' => $this->order->created_at?->toIso8601String(),

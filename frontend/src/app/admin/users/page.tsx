@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { EmptyState } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import type { BadgeColor } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import type { SelectOption } from '@/components/ui/Input'
@@ -33,12 +34,14 @@ import toast from 'react-hot-toast'
 const ROLE_OPTIONS: SelectOption[] = [
   { value: '',         label: 'All Roles'  },
   { value: 'customer', label: 'Customers'  },
+  { value: 'supplier', label: 'Suppliers'  },
   { value: 'driver',   label: 'Drivers'    },
   { value: 'admin',    label: 'Admins'     },
 ]
 
-const roleBadgeColor: Record<UserRole, 'blue' | 'orange' | 'gray'> = {
+const roleBadgeColor: Record<UserRole, BadgeColor> = {
   admin:    'blue',
+  supplier: 'green',
   driver:   'orange',
   customer: 'gray',
 }

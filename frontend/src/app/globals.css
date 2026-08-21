@@ -8,11 +8,18 @@
   }
 
   body {
-    background: #f7fcff;
+    background: #f8fafc;
   }
 }
 
 @layer components {
+  .glass-panel {
+    border: 1px solid rgba(255, 255, 255, 0.58);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 20px 55px rgba(11, 16, 32, 0.11);
+    backdrop-filter: blur(18px);
+  }
+
   .sticky-page-summary {
     position: sticky;
     top: 0;
@@ -20,9 +27,10 @@
     isolation: isolate;
     margin: -1rem -1rem 1rem;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgba(186, 223, 255, 0.72);
-    background: #f7fcff;
-    box-shadow: 0 10px 24px rgba(7, 53, 154, 0.08);
+    border-bottom: 1px solid rgba(204, 251, 241, 0.72);
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow: 0 10px 24px rgba(11, 16, 32, 0.08);
+    backdrop-filter: blur(16px);
   }
 
   .sticky-page-summary::before {
@@ -33,7 +41,7 @@
     top: -4rem;
     height: 4rem;
     z-index: -1;
-    background: #f7fcff;
+    background: rgba(255, 255, 255, 0.78);
   }
 
   @media (min-width: 640px) {
@@ -48,19 +56,52 @@
     }
   }
 
+  .vibe-brush,
   .water-brush {
     position: relative;
     isolation: isolate;
   }
 
+  .vibe-brush::before,
   .water-brush::before {
     content: '';
     position: absolute;
     inset: -0.2rem -0.5rem;
     z-index: -1;
     border-radius: 999px 60px 999px 70px;
-    background: linear-gradient(100deg, #07359a, #0a4ad8);
+    background: linear-gradient(100deg, #c2410c, #115e59 58%, #b45309);
     transform: rotate(-1.5deg);
+  }
+
+  .vibe-rise {
+    animation: vibe-rise 0.7s cubic-bezier(0.2, 0.78, 0.24, 1) both;
+  }
+
+  .vibe-rise-delay-1 {
+    animation-delay: 90ms;
+  }
+
+  .vibe-rise-delay-2 {
+    animation-delay: 180ms;
+  }
+
+  .vibe-float {
+    animation: vibe-float 6s ease-in-out infinite;
+  }
+
+  .vibe-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .vibe-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.34) 42%, transparent 78%);
+    transform: translateX(-120%);
+    animation: vibe-shimmer 4.8s ease-in-out infinite;
+    pointer-events: none;
   }
 
   .order-water-attention {
@@ -71,7 +112,42 @@
   .order-water-attention:hover {
     animation-play-state: paused;
     transform: scale(1.04);
-    box-shadow: 0 16px 34px rgba(7, 53, 154, 0.22);
+    box-shadow: 0 16px 34px rgba(15, 159, 142, 0.22);
+  }
+}
+
+@keyframes vibe-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vibe-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes vibe-shimmer {
+  0%,
+  48% {
+    transform: translateX(-120%);
+  }
+
+  76%,
+  100% {
+    transform: translateX(120%);
   }
 }
 
@@ -84,5 +160,16 @@
 
   84% {
     transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -38,6 +38,7 @@ export function TrackingMap({ tracking }: TrackingMapProps): React.JSX.Element {
   const initialCenterRef = useRef<[number, number] | null>(null)
   const driverMarkerRef = useRef<L.Marker | null>(null)
   const customerMarkerRef = useRef<L.Marker | null>(null)
+  const routeLineRef = useRef<L.Polyline | null>(null)
 
   const driver = tracking.driver_location
   const customer = tracking.customer_location
@@ -79,6 +80,7 @@ export function TrackingMap({ tracking }: TrackingMapProps): React.JSX.Element {
       mapRef.current = null
       driverMarkerRef.current = null
       customerMarkerRef.current = null
+      routeLineRef.current = null
     }
   }, [])
 
@@ -122,9 +124,24 @@ export function TrackingMap({ tracking }: TrackingMapProps): React.JSX.Element {
     }
 
     if (bounds.length > 1) {
+      if (!routeLineRef.current) {
+        routeLineRef.current = L.polyline(bounds, {
+          color: '#0f766e',
+          weight: 4,
+          opacity: 0.8,
+          dashArray: '8 10',
+        }).addTo(map)
+      } else {
+        routeLineRef.current.setLatLngs(bounds)
+      }
       map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 16 })
     } else if (bounds.length === 1) {
+      routeLineRef.current?.remove()
+      routeLineRef.current = null
       map.setView(bounds[0], 14)
+    } else {
+      routeLineRef.current?.remove()
+      routeLineRef.current = null
     }
   }, [customer.address, customerCoordinate, driverCoordinate, tracking.driver?.name])
 

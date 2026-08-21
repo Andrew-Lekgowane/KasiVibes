@@ -1,129 +1,169 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, LocateFixed, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { driverApi } from '@/lib/api'
 import type { Order } from '@/lib/types'
 
-const ACTIVE_ORDER_REFRESH_MS = 30000
-const LOCATION_UPDATE_MS = 15000
+const ACTIVE_ORDER_REFRESH_MS = 15000
+const LOCATION_UPDATE_MS = 10000
+
+type SharingState = 'idle' | 'connecting' | 'sharing' | 'denied' | 'error' | 'unsupported'
 
 function pickTrackableOrder(orders: Order[]): Order | null {
   return orders.find((order) => order.status === 'in_progress') ?? null
 }
 
-export function DriverLocationReporter(): null {
+export function DriverLocationReporter(): React.JSX.Element | null {
   const { user } = useAuth()
-  const activeOrderIdRef = useRef<number | null>(null)
-  const locationTimerRef = useRef<number | null>(null)
-  const activeOrderTimerRef = useRef<number | null>(null)
+  const [activeOrderId, setActiveOrderId] = useState<number | null>(null)
+  const [sharingState, setSharingState] = useState<SharingState>('idle')
+  const [statusMessage, setStatusMessage] = useState('')
+  const [retryKey, setRetryKey] = useState(0)
   const sendingRef = useRef(false)
+  const lastSentAtRef = useRef(0)
 
   const enabled = Boolean(user?.role === 'driver' && user.driver_profile?.is_approved)
 
-  const clearTimers = useCallback((): void => {
-    if (locationTimerRef.current !== null) {
-      window.clearInterval(locationTimerRef.current)
-      locationTimerRef.current = null
-    }
-
-    if (activeOrderTimerRef.current !== null) {
-      window.clearInterval(activeOrderTimerRef.current)
-      activeOrderTimerRef.current = null
-    }
-  }, [])
-
-  const sendCurrentLocation = useCallback((): void => {
-    const orderId = activeOrderIdRef.current
-    if (!enabled || !orderId || sendingRef.current) return
-
-    if (!('geolocation' in navigator)) {
-      console.warn('[WaterDrops Tracking] Geolocation is not supported in this browser.')
-      return
-    }
-
-    sendingRef.current = true
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        void driverApi.updateLocation({
-          order_id: orderId,
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        })
-          .catch((error) => {
-            console.warn('[WaterDrops Tracking] Failed to update driver location.', error)
-          })
-          .finally(() => {
-            sendingRef.current = false
-          })
-      },
-      (error) => {
-        sendingRef.current = false
-        console.warn('[WaterDrops Tracking] Driver location permission or GPS failed.', error)
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 10000,
-        timeout: 10000,
-      },
-    )
-  }, [enabled])
-
   const refreshActiveOrder = useCallback(async (): Promise<void> => {
     if (!enabled) {
-      activeOrderIdRef.current = null
+      setActiveOrderId(null)
       return
     }
 
     try {
       const response = await driverApi.myOrders(1)
-      const activeOrder = pickTrackableOrder(response.data ?? [])
-      const nextOrderId = activeOrder?.id ?? null
-      const changed = activeOrderIdRef.current !== nextOrderId
-
-      activeOrderIdRef.current = nextOrderId
-
-      if (nextOrderId && changed) {
-        sendCurrentLocation()
-      }
+      setActiveOrderId(pickTrackableOrder(response.data ?? [])?.id ?? null)
     } catch (error) {
-      console.warn('[WaterDrops Tracking] Failed to refresh active driver order.', error)
+      console.warn('[KasiVibes Tracking] Failed to refresh the active delivery.', error)
     }
-  }, [enabled, sendCurrentLocation])
+  }, [enabled])
 
   useEffect(() => {
-    clearTimers()
-    activeOrderIdRef.current = null
-
     if (!enabled) return undefined
 
     void refreshActiveOrder()
-    activeOrderTimerRef.current = window.setInterval(() => {
-      void refreshActiveOrder()
-    }, ACTIVE_ORDER_REFRESH_MS)
-    locationTimerRef.current = window.setInterval(sendCurrentLocation, LOCATION_UPDATE_MS)
+    const timer = window.setInterval(() => void refreshActiveOrder(), ACTIVE_ORDER_REFRESH_MS)
 
     function handleDriverOrdersChanged(): void {
       void refreshActiveOrder()
     }
 
     function handleVisibilityChange(): void {
-      if (document.visibilityState === 'visible') {
-        void refreshActiveOrder()
-        sendCurrentLocation()
-      }
+      if (document.visibilityState === 'visible') void refreshActiveOrder()
     }
 
-    window.addEventListener('waterdrops:driver-orders-changed', handleDriverOrdersChanged)
+    window.addEventListener('kasivibes:driver-orders-changed', handleDriverOrdersChanged)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
-      window.removeEventListener('waterdrops:driver-orders-changed', handleDriverOrdersChanged)
+      window.clearInterval(timer)
+      window.removeEventListener('kasivibes:driver-orders-changed', handleDriverOrdersChanged)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      clearTimers()
-      activeOrderIdRef.current = null
     }
-  }, [clearTimers, enabled, refreshActiveOrder, sendCurrentLocation])
+  }, [enabled, refreshActiveOrder])
 
-  return null
+  useEffect(() => {
+    sendingRef.current = false
+    lastSentAtRef.current = 0
+
+    if (!enabled || !activeOrderId) {
+      setSharingState('idle')
+      setStatusMessage('')
+      return undefined
+    }
+
+    if (!('geolocation' in navigator)) {
+      setSharingState('unsupported')
+      setStatusMessage('This device cannot share GPS location.')
+      return undefined
+    }
+
+    setSharingState('connecting')
+    setStatusMessage('Allow location access to start live tracking.')
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now()
+        if (sendingRef.current || now - lastSentAtRef.current < LOCATION_UPDATE_MS) return
+
+        sendingRef.current = true
+        void driverApi.updateLocation({
+          order_id: activeOrderId,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        })
+          .then(() => {
+            lastSentAtRef.current = Date.now()
+            setSharingState('sharing')
+            setStatusMessage(`Order #${activeOrderId} location is live.`)
+          })
+          .catch((error) => {
+            setSharingState('error')
+            setStatusMessage('Location could not reach KasiVibes. Tap retry.')
+            console.warn('[KasiVibes Tracking] Failed to update driver location.', error)
+          })
+          .finally(() => {
+            sendingRef.current = false
+          })
+      },
+      (error) => {
+        setSharingState(error.code === error.PERMISSION_DENIED ? 'denied' : 'error')
+        setStatusMessage(
+          error.code === error.PERMISSION_DENIED
+            ? 'Location access is blocked. Allow it in your browser, then retry.'
+            : 'Your GPS location is unavailable. Check location services and retry.',
+        )
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 15000,
+      },
+    )
+
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [activeOrderId, enabled, retryKey])
+
+  if (sharingState === 'idle') return null
+
+  const hasError = ['denied', 'error', 'unsupported'].includes(sharingState)
+
+  return (
+    <aside
+      aria-live="polite"
+      className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-lg border border-teal-700 bg-[#0b1020] px-4 py-3 text-white shadow-[0_18px_50px_rgba(11,16,32,0.38)] sm:bottom-6 sm:right-6"
+    >
+      <span className={[
+        'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
+        hasError ? 'bg-red-500/20 text-red-200' : 'bg-emerald-400/20 text-emerald-200',
+      ].join(' ')}>
+        {sharingState === 'connecting' ? (
+          <LoaderCircle className="h-5 w-5 animate-spin" />
+        ) : hasError ? (
+          <AlertCircle className="h-5 w-5" />
+        ) : (
+          <LocateFixed className="h-5 w-5" />
+        )}
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs font-black uppercase text-emerald-200">
+          {sharingState === 'sharing' ? 'Live location on' : 'Delivery tracking'}
+        </p>
+        <p className="mt-0.5 text-xs font-medium leading-5 text-white/80">{statusMessage}</p>
+      </div>
+      {hasError && sharingState !== 'unsupported' && (
+        <button
+          type="button"
+          onClick={() => setRetryKey((value) => value + 1)}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
+          aria-label="Retry live location"
+          title="Retry live location"
+        >
+          <RefreshCw className="h-4 w-4" />
+        </button>
+      )}
+    </aside>
+  )
 }

@@ -39,24 +39,44 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'password'          => 'hashed',
-        'default_latitude'  => 'decimal:7',
+        'password' => 'hashed',
+        'default_latitude' => 'decimal:7',
         'default_longitude' => 'decimal:7',
-        'saved_locations'   => 'array',
+        'saved_locations' => 'array',
     ];
 
     // Role constants
     const ROLE_CUSTOMER = 'customer';
-    const ROLE_DRIVER   = 'driver';
-    const ROLE_ADMIN    = 'admin';
 
-    public function isAdmin(): bool    { return $this->role === self::ROLE_ADMIN; }
-    public function isDriver(): bool   { return $this->role === self::ROLE_DRIVER; }
-    public function isCustomer(): bool { return $this->role === self::ROLE_CUSTOMER; }
+    const ROLE_DRIVER = 'driver';
+
+    const ROLE_ADMIN = 'admin';
+
+    const ROLE_SUPPLIER = 'supplier';
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    public function isDriver(): bool
+    {
+        return $this->role === self::ROLE_DRIVER;
+    }
+
+    public function isCustomer(): bool
+    {
+        return $this->role === self::ROLE_CUSTOMER;
+    }
+
+    public function isSupplier(): bool
+    {
+        return $this->role === self::ROLE_SUPPLIER;
+    }
 
     public function getAdminTypeAttribute(): ?string
     {
-        if (!$this->isAdmin() || !Schema::hasTable('roles')) {
+        if (! $this->isAdmin() || ! Schema::hasTable('roles')) {
             return null;
         }
 
@@ -77,6 +97,11 @@ class User extends Authenticatable
     public function ordersAsDriver()
     {
         return $this->hasMany(Order::class, 'driver_id');
+    }
+
+    public function supplier()
+    {
+        return $this->hasOne(Supplier::class);
     }
 
     public function pushSubscriptions()

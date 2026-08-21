@@ -21,6 +21,8 @@ class AdminUpdateOrderStatusRequest extends FormRequest
             'status' => $this->requiredStatusRules([
                 Order::STATUS_PENDING,
                 Order::STATUS_ACCEPTED,
+                Order::STATUS_PREPARING,
+                Order::STATUS_READY,
                 Order::STATUS_IN_PROGRESS,
                 Order::STATUS_DELIVERED,
                 Order::STATUS_CANCELLED,

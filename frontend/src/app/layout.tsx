@@ -8,8 +8,8 @@ import './globals.css'
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 
 export const metadata: Metadata = {
-  title: 'WaterDrops — Water Delivered Easy',
-  description: 'Order, deliver, and track fresh water locally.',
+  title: 'KasiVibes — Local Marketplace & Delivery',
+  description: 'Order local essentials, connect with nearby suppliers, and track deliveries in your community.',
   manifest: '/manifest.webmanifest',
   metadataBase: new URL(siteUrl),
   icons: {
@@ -18,31 +18,31 @@ export const metadata: Metadata = {
     apple: '/icon.svg',
   },
   openGraph: {
-    title: 'WaterDrops — Water Delivered Easy',
-    description: 'Order, deliver, and track fresh water locally.',
-    siteName: 'WaterDrops',
+    title: 'KasiVibes — Local Marketplace & Delivery',
+    description: 'Order local essentials, connect with nearby suppliers, and track deliveries in your community.',
+    siteName: 'KasiVibes',
     images: [
       {
-        url: '/brand/waterdrops-poster.png',
+        url: '/icon.svg',
         width: 1200,
         height: 630,
-        alt: 'WaterDrops water delivery',
+        alt: 'KasiVibes local marketplace',
       },
     ],
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'WaterDrops — Water Delivered Easy',
-    description: 'Order, deliver, and track fresh water locally.',
-    images: ['/brand/waterdrops-poster.png'],
+    title: 'KasiVibes — Local Marketplace & Delivery',
+    description: 'Order local essentials, connect with nearby suppliers, and track deliveries in your community.',
+    images: ['/icon.svg'],
   },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="antialiased bg-water-50 text-navy-950">
+      <body className="antialiased bg-water-surface text-navy-950">
         <AuthProvider>
           {children}
           <NotificationManager />

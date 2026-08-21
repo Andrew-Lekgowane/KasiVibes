@@ -1,9 +1,9 @@
-const MESSAGE_TYPE = 'WATERDROPS_PUSH_NOTIFICATION'
-const DIAGNOSTIC_MESSAGE_TYPE = 'WATERDROPS_PUSH_DIAGNOSTIC'
-const LOG_PREFIX = '[WaterDrops Service Worker]'
+const MESSAGE_TYPE = 'KASIVIBES_PUSH_NOTIFICATION'
+const DIAGNOSTIC_MESSAGE_TYPE = 'KASIVIBES_PUSH_DIAGNOSTIC'
+const LOG_PREFIX = '[KasiVibes Service Worker]'
 
 const DEFAULT_NOTIFICATION = {
-  title: 'WaterDrops',
+  title: 'KasiVibes',
   body: 'You have a new notification.',
   url: '/',
   icon: '/icon.svg',

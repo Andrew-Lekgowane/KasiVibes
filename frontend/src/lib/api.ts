@@ -17,6 +17,14 @@ import type {
   ForgotPasswordResponse,
   LoginPayload,
   MessageResponse,
+  MarketplaceCategory,
+  MarketplaceCheckoutResult,
+  MarketplaceOrder,
+  MarketplaceProduct,
+  MarketplaceProductFilters,
+  MarketplaceStore,
+  MarketplaceSupplier,
+  CreateMarketplaceOrderPayload,
   Order,
   OrderPayfastInitiation,
   OrderStatus,
@@ -34,6 +42,7 @@ import type {
   RecoveryAccountPayload,
   RecoveryAccountResponse,
   RegisterPayload,
+  ResourceCollection,
   ResetPasswordPayload,
   SupportPriority,
   SupportTicket,
@@ -92,7 +101,7 @@ function clearPublicPricingCache(): void {
 function emitDriverOrdersChanged(): void {
   if (typeof window === 'undefined') return
 
-  window.dispatchEvent(new Event('waterdrops:driver-orders-changed'))
+  window.dispatchEvent(new Event('kasivibes:driver-orders-changed'))
 }
 
 function getPublicPricing(force = false): Promise<PublicPricing> {
@@ -144,8 +153,12 @@ export const authApi = {
   resetPassword: (data: ResetPasswordPayload): Promise<MessageResponse> =>
     api.post<MessageResponse>('/auth/reset-password', data).then((r) => r.data),
 
-  logout: (): Promise<MessageResponse> =>
-    api.post<MessageResponse>('/auth/logout').then((r) => r.data),
+  logout: (authToken?: string | null): Promise<MessageResponse> =>
+    api.post<MessageResponse>(
+      '/auth/logout',
+      undefined,
+      authToken ? { headers: { Authorization: `Bearer ${authToken}` } } : undefined
+    ).then((r) => r.data),
 
   me: (): Promise<User> =>
     api.get<User>('/auth/me').then((r) => r.data),
@@ -206,6 +219,138 @@ export const orderApi = {
 
   confirmDelivery: (orderId: number): Promise<Order> =>
     api.post<Order>(`/orders/${orderId}/confirm-delivery`).then((r) => r.data),
+}
+
+// ─── Marketplace ─────────────────────────────────────────────────────────────
+
+export const marketplaceApi = {
+  categories: (): Promise<MarketplaceCategory[]> =>
+    api
+      .get<{ data: MarketplaceCategory[] }>('/marketplace/categories')
+      .then((r) => r.data.data),
+
+  products: (params: MarketplaceProductFilters = {}): Promise<ResourceCollection<MarketplaceProduct>> =>
+    api
+      .get<ResourceCollection<MarketplaceProduct>>('/marketplace/products', { params })
+      .then((r) => r.data),
+
+  stores: (params: { search?: string; page?: number; per_page?: number } = {}): Promise<ResourceCollection<MarketplaceStore>> =>
+    api
+      .get<ResourceCollection<MarketplaceStore>>('/marketplace/stores', { params })
+      .then((r) => r.data),
+
+  suppliers: (params: { search?: string; category?: string; category_id?: number; page?: number; per_page?: number } = {}): Promise<ResourceCollection<MarketplaceSupplier>> =>
+    api
+      .get<ResourceCollection<MarketplaceSupplier>>('/marketplace/suppliers', { params })
+      .then((r) => r.data),
+
+  createOrder: (payload: CreateMarketplaceOrderPayload): Promise<MarketplaceCheckoutResult> =>
+    api
+      .post<{ data: MarketplaceCheckoutResult }>('/marketplace/orders', payload)
+      .then((r) => r.data.data),
+
+  myOrders: (page = 1): Promise<ResourceCollection<MarketplaceOrder>> =>
+    api
+      .get<ResourceCollection<MarketplaceOrder>>('/marketplace/orders/my', { params: { page } })
+      .then((r) => r.data),
+}
+
+export const supplierMarketplaceApi = {
+  profile: (): Promise<MarketplaceSupplier> =>
+    api.get<{ data: MarketplaceSupplier }>('/supplier/profile').then((r) => r.data.data),
+
+  products: (page = 1): Promise<ResourceCollection<MarketplaceProduct>> =>
+    api
+      .get<ResourceCollection<MarketplaceProduct>>('/supplier/products', { params: { page, per_page: 50 } })
+      .then((r) => r.data),
+
+  updateProfile: (payload: {
+    business_name?: string
+    description?: string | null
+    email?: string | null
+    phone?: string | null
+    address?: string | null
+    delivery_areas?: string[]
+    business_hours?: Record<string, string>
+  }): Promise<MarketplaceSupplier> =>
+    api
+      .patch<{ data: MarketplaceSupplier }>('/supplier/profile', payload)
+      .then((r) => r.data.data),
+
+  updateStore: (payload: FormData): Promise<MarketplaceStore> => {
+    payload.set('_method', 'PATCH')
+    return api
+      .post<{ data: MarketplaceStore }>('/supplier/store', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data.data)
+  },
+
+  createProduct: (payload: FormData): Promise<MarketplaceProduct> =>
+    api
+      .post<{ data: MarketplaceProduct }>('/supplier/products', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data.data),
+
+  updateProduct: (productId: number, payload: FormData): Promise<MarketplaceProduct> => {
+    payload.set('_method', 'PATCH')
+    return api
+      .post<{ data: MarketplaceProduct }>(`/supplier/products/${productId}`, payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data.data)
+  },
+
+  deleteProduct: (productId: number): Promise<MessageResponse> =>
+    api.delete<MessageResponse>(`/supplier/products/${productId}`).then((r) => r.data),
+
+  orders: (page = 1): Promise<ResourceCollection<MarketplaceOrder>> =>
+    api
+      .get<ResourceCollection<MarketplaceOrder>>('/supplier/orders', { params: { page, per_page: 50 } })
+      .then((r) => r.data),
+
+  updateOrderStatus: (orderId: number, status: OrderStatus, note?: string): Promise<MarketplaceOrder> =>
+    api
+      .patch<{ data: MarketplaceOrder }>(`/supplier/orders/${orderId}/status`, { status, note })
+      .then((r) => r.data.data),
+}
+
+export const adminMarketplaceApi = {
+  categories: (): Promise<MarketplaceCategory[]> =>
+    api
+      .get<{ data: MarketplaceCategory[] }>('/admin/marketplace/categories')
+      .then((r) => r.data.data),
+
+  createCategory: (payload: { name: string; description?: string; is_active?: boolean; sort_order?: number }): Promise<MarketplaceCategory> =>
+    api
+      .post<{ data: MarketplaceCategory }>('/admin/marketplace/categories', payload)
+      .then((r) => r.data.data),
+
+  updateCategory: (id: number, payload: Partial<Pick<MarketplaceCategory, 'name' | 'description' | 'is_active' | 'sort_order'>>): Promise<MarketplaceCategory> =>
+    api
+      .patch<{ data: MarketplaceCategory }>(`/admin/marketplace/categories/${id}`, payload)
+      .then((r) => r.data.data),
+
+  suppliers: (): Promise<ResourceCollection<MarketplaceSupplier>> =>
+    api
+      .get<ResourceCollection<MarketplaceSupplier>>('/admin/marketplace/suppliers', { params: { per_page: 50 } })
+      .then((r) => r.data),
+
+  updateSupplier: (id: number, payload: { status: MarketplaceSupplier['status'] }): Promise<MarketplaceSupplier> =>
+    api
+      .patch<{ data: MarketplaceSupplier }>(`/admin/marketplace/suppliers/${id}`, payload)
+      .then((r) => r.data.data),
+
+  products: (): Promise<ResourceCollection<MarketplaceProduct>> =>
+    api
+      .get<ResourceCollection<MarketplaceProduct>>('/admin/marketplace/products', { params: { per_page: 50 } })
+      .then((r) => r.data),
+
+  updateProduct: (id: number, payload: { status?: MarketplaceProduct['status']; is_featured?: boolean }): Promise<MarketplaceProduct> =>
+    api
+      .patch<{ data: MarketplaceProduct }>(`/admin/marketplace/products/${id}`, payload)
+      .then((r) => r.data.data),
 }
 
 // ─── Driver ──────────────────────────────────────────────────────────────────
@@ -297,8 +442,11 @@ export const notificationApi = {
   savePushSubscription: (payload: PushSubscriptionPayload): Promise<{ message: string; subscription_id: number }> =>
     api.post('/push/subscriptions', payload).then((r) => r.data),
 
-  deletePushSubscription: (endpoint: string): Promise<MessageResponse> =>
-    api.delete<MessageResponse>('/push/subscriptions', { data: { endpoint } }).then((r) => r.data),
+  deletePushSubscription: (endpoint: string, authToken?: string | null): Promise<MessageResponse> =>
+    api.delete<MessageResponse>('/push/subscriptions', {
+      data: { endpoint },
+      ...(authToken ? { headers: { Authorization: `Bearer ${authToken}` } } : {}),
+    }).then((r) => r.data),
 
   list: (page = 1): Promise<PaginatedResponse<AppNotification>> =>
     api.get<PaginatedResponse<AppNotification>>('/notifications', { params: { page } }).then((r) => r.data),
@@ -640,7 +788,7 @@ interface ApiErrorResponse {
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
-      return 'Could not reach the WaterDrops API. Check that the Laravel server is running and refresh the page.'
+      return 'Could not reach the KasiVibes API. Check that the Laravel server is running and refresh the page.'
     }
 
     const data = error.response?.data as ApiErrorResponse | undefined

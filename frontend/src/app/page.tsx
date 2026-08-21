@@ -6,19 +6,13 @@ import { useAuth } from '@/context/AuthContext'
 import { redirectByRole } from '@/lib/auth'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 
-export default function RootPage() {
+export default function RootPage(): React.JSX.Element {
   const { user, loading } = useAuth()
   const router = useRouter()
 
   useEffect(() => {
-    if (!loading) {
-      router.replace(user ? redirectByRole(user) : '/login')
-    }
+    if (!loading) router.replace(user ? redirectByRole(user) : '/marketplace')
   }, [loading, user, router])
 
-  return (
-    <div className="flex h-screen items-center justify-center">
-      <LoadingSpinner size="lg" />
-    </div>
-  )
+  return <div className="flex h-screen items-center justify-center"><LoadingSpinner size="lg" /></div>
 }

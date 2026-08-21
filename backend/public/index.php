@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 
@@ -14,7 +15,7 @@ if (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) === '/api/pricing'
         http_response_code(403);
         header('Content-Type: application/json');
         header('Cache-Control: no-store, max-age=0');
-        echo '{"message":"Pricing is available from the WaterDrops website."}';
+        echo '{"message":"Pricing is available from the KasiVibes website."}';
         exit;
     }
 }
@@ -32,7 +33,7 @@ require __DIR__.'/../vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/../bootstrap/app.php';
 
-$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+$kernel = $app->make(Kernel::class);
 
 $response = $kernel->handle(
     $request = Request::capture()
